@@ -4,6 +4,12 @@ Open `emx-editor.exe` to start with an untitled copy of Training Grounds. Press 
 
 Keep the executables, DLLs, `platforms` and `assets` together. The Windows build uses Qt 6 Widgets for the editor.
 
+## Starfall Crossing
+
+Choose **File > Open**, select `assets/levels/starfall.lvl` with the default `level.gfx`, then press **F5**. Follow the lower route or jump between the high platforms for extra pickups. The green flag is in the launch gate at the far right of screen six.
+
+The 480 by 45 map uses every terrain tile. The eight new tiles occupy IDs 15 through 22 in order. Canopy, sunstone, aqueduct and amethyst are solid. Cinder is lethal. Bulkhead, caution stripes and powerline are solid, so you can jump from the striped edges over the lava.
+
 ## Choose a graphics backend
 
 Open **Run > Run settings** (Ctrl+Shift+R) and choose **Graphics backend**. Close the dialog and press **F5**. If a playtest is already running, stop it before starting the next one. The editor remembers your choice across sessions.

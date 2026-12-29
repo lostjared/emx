@@ -17,6 +17,8 @@ public:
         cam.init(1280, 720, 320, 80);
         for (int x = 0; x < level.width; ++x) level.at(x,22)->solid = 1;
     }
+    using GameLevel::cam;
+    using GameLevel::complete;
     using GameLevel::updateHero;
     using GameLevel::emiter;
     using GameLevel::level;
@@ -214,6 +216,35 @@ private slots:
         }
     }
 
+    void starfallCrossing() {
+        ShootingLevel game;
+        auto &map = game.level;
+        const auto file = QApplication::applicationDirPath() + "/assets/levels/starfall.lvl";
+        QVERIFY(map.loadLevel(file.toStdString()));
+        QCOMPARE(map.width, 6 * 80);
+        QCOMPARE(map.height, 45);
+        QSet<unsigned> terrain;
+        for (int x = 0; x < map.width; ++x) {
+            for (int y = 0; y < map.height; ++y) {
+                const auto &tile = *map.at(x, y);
+                terrain.insert(tile.img);
+                if (tile.img >= 15) QCOMPARE(int(tile.solid), tile.img == 19 ? 2 : 1);
+            }
+        }
+        QCOMPARE(terrain.size(), 23);
+        for (unsigned id = 0; id < 23; ++id) QVERIFY(terrain.contains(id));
+
+        // Walk the lower route using the real jump and scroll physics, without enemies.
+        game.cam.init(1280, 720, (map.width - 80) * 16, 0);
+        QSet<int> jumps{24, 56, 87, 100, 179, 212, 224, 255, 292, 331, 348, 363, 409, 423, 455};
+        for (unsigned tick = 0; tick < 1100 && !game.complete; ++tick) {
+            bool jump = jumps.remove(game.hX());
+            game.updateHero(tick * 25, true, 1, jump, false);
+        }
+        QVERIFY(game.complete);
+        QVERIFY(game.hX() >= 5 * 80);
+    }
+
     void trainingPatrollers() {
         game::Level map;
         auto file = QApplication::applicationDirPath() + "/assets/levels/training.lvl";
@@ -270,7 +301,7 @@ private slots:
         auto *tools = static_cast<ToolWindow*>(window.findChild<QDockWidget*>()->widget());
         QVERIFY(canvas && tools);
         QCOMPARE(canvas->level.width,160);
-        QCOMPARE(tools->tiles->count(),16);
+        QCOMPARE(tools->tiles->count(),24);
         QCOMPARE(tools->enemies->count(),4);
         if (qEnvironmentVariableIsSet("EMX_CAPTURE")) window.grab().save("editor.png");
         auto overview = window.findChild<QWidget*>("overview");
@@ -329,7 +360,7 @@ private slots:
         QCOMPARE(tools->tiles->currentRow(),1);
         click(20,20,Qt::RightButton);
         QCOMPARE(canvas->level.at(20,20)->layers[0],1);
-        tools->tiles->setCurrentRow(15);
+        tools->tiles->setCurrentRow(tools->tiles->count() - 1);
         click(24,24);
         QCOMPARE(canvas->level.at(24,24)->solid,3);
         QCOMPARE(canvas->level.at(24,24)->img,0u);
