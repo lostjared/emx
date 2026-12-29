@@ -1,5 +1,10 @@
 #define SDL_MAIN_HANDLED
+#ifdef EMX_SDL3_GL
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#else
 #include <SDL.h>
+#endif
 #include<cstdint>
 #include"version.hpp"
 #include"window.hpp"
@@ -81,9 +86,14 @@ int main(int argc, char **argv) {
     }
 
     if(assets_path.empty()) {
+#ifdef EMX_SDL3_GL
+        const char *base = SDL_GetBasePath();
+        assets_path = base ? std::string(base) + "assets" : "assets";
+#else
         char *base = SDL_GetBasePath();
         assets_path = base ? std::string(base) + "assets" : "assets";
         SDL_free(base);
+#endif
         level.assets_path = assets_path;
         std::cout << "Using default assets path: " << assets_path << "\n";
     }
@@ -100,28 +110,45 @@ int main(int argc, char **argv) {
     background = assets_path + "/img/backgrounds/bg1.bmp";
 #endif
 
-    if(!game::Window::createWindow("EMX  |  Tab - Map view    A - Jump    S - Shoot    R - Restart", width, height)) {
+#ifdef EMX_SDL3_GL
+    const std::string backend = "SDL3 / OpenGL";
+#else
+    const std::string backend = "SDL2";
+#endif
+    std::cout << "Graphics backend: " << backend << "\n";
+    if (!game::Window::createWindow("EMX  |  " + backend + "  |  Tab - Map view    A - Jump    S - Shoot    R - Restart", width, height)) {
         std::cerr << "Error on init.\n";
         return EXIT_FAILURE;
     }
-    game::Window::init_object(&level);
-    game::Window::setObject(&level);
-    level.loadLevel(def_level,gfx_file,background);
-    std::cout << "game: Level: " << def_level << " loaded.\n";
-    fflush(stdout);
-    if (previewFrame) {
-        game::Window::eventProc();
-        level.keydown('\t');
-        game::Window::eventProc();
-        level.keydown('\t');
-        // Exercise the same Escape and teardown path as an interactive playtest.
-        SDL_Event escape{};
-        escape.type = SDL_KEYDOWN;
-        escape.key.keysym.sym = SDLK_ESCAPE;
-        if (SDL_PushEvent(&escape) != 1) {
-            game::Window::quit();
-            return EXIT_FAILURE;
+    try {
+        game::Window::init_object(&level);
+        game::Window::setObject(&level);
+        level.loadLevel(def_level,gfx_file,background);
+        std::cout << "game: Level: " << def_level << " loaded.\n";
+        fflush(stdout);
+        if (previewFrame) {
+            game::Window::eventProc();
+            level.keydown('\t');
+            game::Window::eventProc();
+            level.keydown('\t');
+            // Exercise the same Escape and teardown path as an interactive playtest.
+            SDL_Event escape{};
+#ifdef EMX_SDL3_GL
+            escape.type = SDL_EVENT_KEY_DOWN;
+            escape.key.key = SDLK_ESCAPE;
+#else
+            escape.type = SDL_KEYDOWN;
+            escape.key.keysym.sym = SDLK_ESCAPE;
+#endif
+            if (SDL_PushEvent(&escape) != 1) {
+                game::Window::quit();
+                return EXIT_FAILURE;
+            }
         }
+        return game::Window::loop();
+    } catch (const std::exception &error) {
+        std::cerr << backend << " viewer failed: " << error.what() << "\n";
+        game::Window::quit();
+        return EXIT_FAILURE;
     }
-    return game::Window::loop();
 }

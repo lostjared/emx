@@ -17,7 +17,7 @@ else()
 endif()
 
 set(EMX_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(SOURCES
+set(EMX_CORE_SOURCES
     ${EMX_SOURCE_DIR}/camera.cpp
     ${EMX_SOURCE_DIR}/game.cpp
     ${EMX_SOURCE_DIR}/game_level.cpp
@@ -27,8 +27,8 @@ set(SOURCES
     ${EMX_SOURCE_DIR}/object.cpp
     ${EMX_SOURCE_DIR}/particles.cpp
     ${EMX_SOURCE_DIR}/star_field.cpp
-    ${EMX_SOURCE_DIR}/window.cpp
 )
+set(SOURCES ${EMX_CORE_SOURCES} ${EMX_SOURCE_DIR}/window.cpp)
 
 set(HEADERS
     ${EMX_SOURCE_DIR}/camera.hpp
@@ -113,9 +113,33 @@ add_custom_target(scroller_assets ALL
 )
 add_dependencies(scroller scroller_assets)
 
+# The two viewers share gameplay, but each links only one SDL major version.
+option(EMX_BUILD_SDL3 "Build the SDL3/OpenGL viewer when its dependencies are installed" ON)
+if(EMX_BUILD_SDL3)
+    find_package(SDL3 CONFIG QUIET)
+    find_package(SDL3_ttf CONFIG QUIET)
+    find_package(OpenGL QUIET)
+    if(TARGET SDL3::SDL3 AND TARGET SDL3_ttf::SDL3_ttf AND TARGET OpenGL::GL)
+        add_executable(scroller-gl ${SCROLLER_SOURCE} ${EMX_CORE_SOURCES}
+            src/window_gl.cpp src/gl_batch.cpp src/gl_batch.hpp)
+        target_include_directories(scroller-gl PRIVATE ${EMX_SOURCE_DIR})
+        target_compile_definitions(scroller-gl PRIVATE EMX_SDL3_GL)
+        target_link_libraries(scroller-gl PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf OpenGL::GL)
+        add_dependencies(scroller-gl scroller_assets)
+    else()
+        message(STATUS "SDL3, SDL3_ttf or OpenGL unavailable. Building the SDL2 viewer only.")
+    endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
+    option(EMX_TEST_OPENGL "Run native viewer tests (requires an OpenGL display)" OFF)
     foreach(map level1 level2 brick training)
+        if(TARGET scroller-gl AND EMX_TEST_OPENGL)
+            add_test(NAME viewer-gl-${map} COMMAND scroller-gl -t -r 640x360
+                -l "$<TARGET_FILE_DIR:scroller-gl>/assets/levels/${map}.lvl")
+            set_tests_properties(viewer-gl-${map} PROPERTIES TIMEOUT 15 LABELS opengl)
+        endif()
         add_test(NAME viewer-${map} COMMAND scroller -t -l "$<TARGET_FILE_DIR:scroller>/assets/levels/${map}.lvl")
         set_tests_properties(viewer-${map} PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
     endforeach()

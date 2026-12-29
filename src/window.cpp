@@ -390,10 +390,10 @@ namespace game {
                         active = false;
                         return;
                     }
-                    if (!e.key.repeat) current_object->keydown(char(e.key.keysym.sym));
+                    if (!e.key.repeat) dispatchKey(e.key.keysym.sym, true);
                 break;
                 case SDL_KEYUP:
-                    current_object->keyup(e.key.keysym.sym);
+                    dispatchKey(e.key.keysym.sym, false);
                 break;
             }
         }

@@ -2,7 +2,18 @@
 
 Open `emx-editor.exe` to start with an untitled copy of Training Grounds. Press **F5** to try it, or use **File > New** for a blank map. Run `scroller.exe` to play Training Grounds directly. You can also drop a level file onto the viewer executable in Windows Explorer.
 
-Keep the executables, DLLs, `platforms` and `assets` together. The Windows build uses Qt 6 Widgets for the editor and SDL2 with SDL2_ttf for the viewer.
+Keep the executables, DLLs, `platforms` and `assets` together. The Windows build uses Qt 6 Widgets for the editor.
+
+## Choose a graphics backend
+
+Open **Run > Run settings** (Ctrl+Shift+R) and choose **Graphics backend**. Close the dialog and press **F5**. If a playtest is already running, stop it before starting the next one. The editor remembers your choice across sessions.
+
+| Backend | Standalone viewer | Requirements |
+| --- | --- | --- |
+| SDL2 (default) | `scroller.exe` | SDL2 and SDL2_ttf |
+| SDL3 / OpenGL | `scroller-gl.exe` | SDL3, SDL3_ttf and a driver supporting OpenGL 3.3 core |
+
+Both viewers use the same maps, controls, graphics packages, resolution options and command-line arguments. The window title shows the active backend. If the OpenGL viewer is missing from the selected folder, the editor disables that choice and uses SDL2. If the driver cannot create an OpenGL context, check **View > Console** and select SDL2 in Run settings.
 
 ## Drawing a level
 
@@ -22,7 +33,7 @@ A screen is 80 by 45 tiles. Each tile is 16 pixels square. Keep the two-by-four 
 | Ctrl+S / Ctrl+Shift+S | Save / Save As. Choose binary .lvl or text .txt. |
 | Ctrl+E | Export a copy without changing the active file. |
 | F5 or Ctrl+R | Start or stop a playtest using a temporary copy of current edits. |
-| Ctrl+Shift+R | Set the viewer folder, playtest background and resolution. |
+| Ctrl+Shift+R | Set the graphics backend, viewer folder, playtest background and resolution. |
 
 Terrain edits preserve sprites. One object or enemy can be placed at each anchor. Walkers and blue Patrollers fall straight down onto the first platform and turn at ledges or walls. The Patroller stays within ten tiles of her starting column. A Sentry moves vertically up to five tiles each way. A Hopper jumps forward after landing. The variants use tinted versions of the bundled enemy animation.
 
@@ -50,5 +61,7 @@ cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMP
 cmake --build build/release
 ctest --test-dir build/release --output-on-failure
 ```
+
+CMake builds the OpenGL viewer automatically when it finds SDL3, SDL3_ttf and OpenGL. For vcpkg, add `sdl3` and `sdl3-ttf`. Configure with `-DEMX_BUILD_SDL3=OFF` for an SDL2-only build. On a machine with an OpenGL display, configure with `-DEMX_TEST_OPENGL=ON` to test all four maps in OpenGL and launch both backends from the editor.
 
 The build copies assets beside the executables. Keep personal maps outside the build tree so rebuilding cannot replace them with bundled examples. CTest uses the Qt offscreen platform and SDL dummy driver to check application startup, editing, save and reload, enemy movement, and rendering of all included maps.

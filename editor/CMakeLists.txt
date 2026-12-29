@@ -72,6 +72,9 @@ endif()
 
 if(TARGET emxShared)
     add_dependencies(editor scroller)
+    if(TARGET scroller-gl)
+        add_dependencies(editor scroller-gl)
+    endif()
     target_link_libraries(editor PRIVATE ${QT_PACKAGE}::Widgets emxShared)
 else()
     find_library(EMX_LIBRARY
@@ -94,6 +97,11 @@ if(BUILD_TESTING AND TARGET emxShared)
             add_custom_command(TARGET editor-tests POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
                     "$<TARGET_FILE_DIR:editor-tests>/platforms")
+        endif()
+        if(TARGET scroller-gl AND EMX_TEST_OPENGL)
+            add_test(NAME editor-backends COMMAND editor-tests graphicsPlaytest)
+            set_tests_properties(editor-backends PROPERTIES LABELS opengl TIMEOUT 30
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_FONTDIR=$<TARGET_FILE_DIR:editor>/assets/img;EMX_TEST_GL=1")
         endif()
         add_test(NAME editor-startup COMMAND editor --smoke-test)
         add_test(NAME editor-workflow COMMAND editor-tests)

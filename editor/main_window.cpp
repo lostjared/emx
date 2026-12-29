@@ -135,8 +135,12 @@ MainWindow::MainWindow() {
             [this](int code, QProcess::ExitStatus) {
         play->setText(tr("Play"));
         play->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-        statusBar()->showMessage(code ? tr("Viewer stopped. See View > Console for details.") :
-                                        tr("Playtest finished"), 6000);
+        if (code && QFileInfo(viewer.program()).baseName() == "scroller-gl") {
+            statusBar()->showMessage(tr("OpenGL viewer stopped. Check View > Console or choose SDL2 in Run Settings."));
+        } else {
+            statusBar()->showMessage(code ? tr("Viewer stopped. See View > Console for details.") :
+                                            tr("Playtest finished"), 6000);
+        }
     });
 
     // Open the demo as an untitled copy so Save never overwrites the example.
@@ -258,10 +262,7 @@ void MainWindow::runExec() {
     QString path = preview.filePath("preview.lvl");
     if (!writeMap(path, false)) return;
     QDir dir(runDialog->exec_path->text());
-    QString program = dir.absoluteFilePath("scroller");
-#ifdef Q_OS_WIN
-    program += ".exe";
-#endif
+    const QString program = runDialog->viewerProgram();
     viewer.setWorkingDirectory(dir.absolutePath());
     debug_window->clear();
     viewer.start(program, {"-p",dir.absoluteFilePath("assets"),"-l",path,"-g",graphicsFile,
@@ -272,7 +273,8 @@ void MainWindow::runExec() {
     }
     play->setText(tr("Stop"));
     play->setIcon(style()->standardIcon(QStyle::SP_MediaStop));
-    statusBar()->showMessage(tr("Arrows to move, A to jump, S to shoot, Tab for map view, Esc to exit."));
+    statusBar()->showMessage(tr("%1   |   Arrows to move, A to jump, S to shoot, Tab for map view, Esc to exit.")
+                             .arg(runDialog->backend->currentText()));
 }
 
 void MainWindow::showGfx() { graphicsDialog->open(); }

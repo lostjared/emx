@@ -12,7 +12,11 @@ class RunWindow : public QDialog {
 public:
     RunWindow(QWidget *parent = 0);
     QLineEdit *exec_path, *exec_bg;
-    QComboBox *exec_res;
+    QComboBox *exec_res, *backend;
+    QString viewerProgram() const;
+private:
+    QString programPath(int index) const;
+    void refreshBackends();
 
 };
 

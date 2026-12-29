@@ -1,5 +1,7 @@
 #include "main_window.hpp"
 #include "object.hpp"
+#include "run_window.hpp"
+#include <QSettings>
 #include <QtTest>
 #include <QDockWidget>
 #include <QScrollBar>
@@ -7,7 +9,58 @@
 
 class EditorTests : public QObject {
     Q_OBJECT
+    QTemporaryDir settingsDir;
 private slots:
+    void initTestCase() {
+        QVERIFY(settingsDir.isValid());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+    }
+
+    void backendSelection() {
+        RunWindow settings;
+        QCOMPARE(settings.backend->currentText(), QString("SDL2"));
+        QCOMPARE(QFileInfo(settings.viewerProgram()).baseName(), QString("scroller"));
+        auto *model = settings.backend->model();
+        auto gl = model->index(1,0);
+        const bool installed = model->flags(gl).testFlag(Qt::ItemIsEnabled);
+        if (installed) {
+            settings.backend->setCurrentIndex(1);
+            RunWindow reopened;
+            QCOMPARE(reopened.backend->currentText(), QString("SDL3 / OpenGL"));
+            QCOMPARE(QFileInfo(reopened.viewerProgram()).baseName(), QString("scroller-gl"));
+        }
+        settings.exec_path->setText(settingsDir.path());
+        QCOMPARE(settings.backend->currentIndex(), 0);
+        QVERIFY(!model->flags(gl).testFlag(Qt::ItemIsEnabled));
+        settings.exec_path->setText(QApplication::applicationDirPath());
+        QCOMPARE(settings.backend->currentIndex(), installed ? 1 : 0);
+        settings.backend->setCurrentIndex(0);
+    }
+
+    void graphicsPlaytest() {
+        if (!qEnvironmentVariableIsSet("EMX_TEST_GL")) QSKIP("Requires a desktop OpenGL display");
+        MainWindow window;
+        window.show();
+        auto *settings = window.findChild<RunWindow*>();
+        auto *console = window.debug_window->findChild<QTextEdit*>();
+        QVERIFY(settings && console);
+        settings->exec_res->setCurrentIndex(0);
+        for (int index : {1,0}) {
+            settings->open();
+            QTest::qWait(30);
+            settings->backend->setCurrentIndex(index);
+            QCOMPARE(settings->backend->currentIndex(), index);
+            if (index && qEnvironmentVariableIsSet("EMX_CAPTURE")) settings->grab().save("backends.png");
+            settings->close();
+            window.runExec();
+            QTRY_VERIFY_WITH_TIMEOUT(console->toPlainText().contains("preview.lvl loaded"), 7000);
+            QVERIFY(console->toPlainText().contains("Graphics backend: " + settings->backend->currentText()));
+            QTest::qWait(200);
+            window.runExec();
+        }
+        QVERIFY(window.close());
+    }
+
     void levels() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
