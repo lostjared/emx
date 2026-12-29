@@ -3,7 +3,7 @@
 #include<string>
 #include<algorithm>
 #include<cstdint>
-#define DEBUG_MODE 
+
 
 namespace game {
 
@@ -142,6 +142,8 @@ namespace game {
     struct RenderObject {
         virtual ~RenderObject() = default;
         virtual void drawAt(Image image, int x, int y) = 0;
+        virtual void fillRect(const Rect &, const Color &) {}
+        virtual void drawTinted(Image image, int x, int y, const Color &) { drawAt(image, x, y); }
         virtual void drawAt(Image image, const Point &p) = 0;
         virtual void drawAtRect(Image image, const Rect &r) = 0;
         virtual void drawTextureAtRect(Texture tex, const Rect &r) = 0;

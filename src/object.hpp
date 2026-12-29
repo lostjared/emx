@@ -47,6 +47,17 @@ namespace game {
     };
 
 
+    enum EnemyType { Walker = 1, Glider, Sentry, Hopper };
+
+    inline Color enemyTint(int type) {
+        switch (type) {
+            case Glider: return {87, 224, 255};
+            case Sentry: return {255, 117, 83};
+            case Hopper: return {166, 255, 86};
+            default: return {255, 255, 255};
+        }
+    }
+
     class Enemy : public CObject {
     public:
         Enemy() = default;
@@ -63,7 +74,10 @@ namespace game {
         int start_x, start_y;
         int draw_x, draw_y;
         int cur_ani;
+        int rise = 0, cooldown = 0;
         bool die = false;
+    public:
+        bool dangerous() const { return active && !die; }
     };
 
     class Hero : public CObject {

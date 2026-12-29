@@ -4,34 +4,16 @@
 #include<string>
 #include<fstream>
 #include<vector>
+#include<filesystem>
+#include<iomanip>
+#include<stdexcept>
 
 namespace game {  
 
-    // tile copy constructor
-    Tile::Tile(const Tile &tile) {
-        set(tile);
-    }
+    Tile::Tile(uint8_t c, uint8_t s, uint32_t i) : color(c), solid(s), img(i) {}
 
-    // tile constructor
-    Tile::Tile(uint8_t c, uint8_t s, uint8_t i) : color{c}, solid{s}, img{i} {
-        layers[0] = 0;
-        layers[1] = 0;
-        layers[2] = 0;
-    }
-
-    // tile assignment operator
-    Tile& Tile::operator=(const Tile &tile) {
-        set(tile);
-        return *this;
-    }
-    // set tile with another tile
-    void Tile::set(const Tile &tile) { 
-        color = tile.color;
-        img = tile.img;
-        solid = tile.solid;
-        layers[0] = tile.layers[0];
-        layers[1] = tile.layers[1];
-        layers[2] = tile.layers[2];
+    void Tile::set(const Tile &tile) {
+        *this = tile;
     }
     // set tile
     void Tile::setTile(const Tile &tile) {
@@ -40,85 +22,72 @@ namespace game {
         solid = tile.solid;
     }
 
-   // level default constructor
-   Level::Level() : width{0}, height{0}, tiles{nullptr} {
+    Level::Level() : width(0), height(0) {}
 
-   }
-
-    // level destructor
-    Level::~Level() {
-        releaseTiles();
+    bool Level::validSize(int w, int h) {
+        return w > 0 && h > 0 && w <= maxTiles / h;
     }
 
-    // load level
+    static std::filesystem::path filePath(const std::string &filename) {
+        return std::filesystem::path(std::u8string(filename.begin(), filename.end()));
+    }
+
+    static bool isText(const std::string &filename) {
+        auto ext = filePath(filename).extension().string();
+        return ext.size() == 4 && ext[0] == '.' && (ext[1] == 'T' || ext[1] == 't') &&
+               (ext[2] == 'X' || ext[2] == 'x') && (ext[3] == 'T' || ext[3] == 't');
+    }
+
     bool Level::loadLevel(const std::string &filename) {
-        std::fstream file;
-        file.open(filename, std::ios::in | std::ios::binary);
-        if(!file.is_open()) 
-            return false;
-        return unserialize(file);
+        std::ifstream file(filePath(filename), std::ios::binary);
+        return file && unserialize(file);
     }
 
     bool Level::loadLevelText(const std::string &filename) {
-        std::fstream file;
-        file.open(filename, std::ios::in);
-        if(!file.is_open()) 
-            return false;
-        return unserialize_text(file);
+        std::ifstream file(filePath(filename));
+        return file && unserialize_text(file);
     }
 
     bool Level::loadLevelByName(const std::string &filename) {
-        if(filename.find(".txt") == std::string::npos)
-            return loadLevel(filename);
-        
-        return loadLevelText(filename);
+        return isText(filename) ? loadLevelText(filename) : loadLevel(filename);
     }
 
     bool Level::saveLevelByName(const std::string &filename) {
-        if(filename.find(".txt") == std::string::npos)
-            return saveLevel(filename);
-
-        return saveLevelText(filename);
+        return isText(filename) ? saveLevelText(filename) : saveLevel(filename);
     }
 
-    // save level
+    bool Level::write(std::ostream &out, bool text) {
+        if (tiles.empty() || level_name.size() > 4096) return false;
+        if (text) serialize_text(out);
+        else if (!serialize(out)) return false;
+        return bool(out.flush());
+    }
+
     bool Level::saveLevel(const std::string &filename) {
-        std::fstream file;
-        file.open(filename, std::ios::out | std::ios::binary);
-        if(!file.is_open()) 
-            return false;
-        return serialize(file);
+        std::ofstream file(filePath(filename), std::ios::binary);
+        return file && write(file, false);
     }
 
     bool Level::saveLevelText(const std::string &filename) {
-        std::fstream file;
-        file.open(filename, std::ios::out);
-        if(!file.is_open())
-            return false;
-        serialize_text(file);
-        return true;
+        std::ofstream file(filePath(filename));
+        return file && write(file, true);
     }
 
-    // create new map
     void Level::create(int32_t w, int32_t h, const Tile &init_tile) {
-        resizeTiles(w, h);
-        for(int i = 0; i < w; ++i) {
-            for(int z = 0; z < h; ++z) {
-                tiles[i][z] = init_tile;
-            }
-        }
+        if (!validSize(w, h)) throw std::invalid_argument("Invalid map dimensions");
+        tiles.assign(w * h, init_tile);
+        width = w;
+        height = h;
     }
 
-    // tile at location x,y
     Tile *Level::at(int32_t x, int32_t y) {
-        if(x >= 0 && x < width && y >= 0 && y < height) {
-            return &tiles[x][y];
-        }
-        return nullptr;
+        if (x < 0 || x >= width || y < 0 || y >= height) return nullptr;
+        return &tiles[x * height + y];
     }
+
     // output map to stdout
     void Level::output_map(std::ostream &out) {
-        if(width == 0 || height == 0 || tiles == nullptr) {
+        if(width == 0 || height == 0 || tiles.empty()) {
             out << "[empty map]\n";
             return;
         }
@@ -132,133 +101,82 @@ namespace game {
         }
     }
 
-    // resize tiles
-    bool Level::resizeTiles(int32_t w, int32_t h) {
-        releaseTiles();
-        width = w;
-        height = h;
-        tiles = new Tile*[width];
-        for(int i = 0; i < width; ++i) {
-            tiles[i] = new Tile[height];
+    // Legacy maps store a 12-byte record in column-major order. Keep the
+    // three padding bytes deterministic and independent of the compiler ABI.
+    struct DiskTile {
+        uint8_t color, solid, unused[2];
+        uint32_t img;
+        uint8_t layers[3], padding;
+    };
+    static_assert(sizeof(DiskTile) == 12);
+
+    bool Level::serialize(std::ostream &out) {
+        const uint32_t header[] = {0x420, static_cast<uint32_t>(level_name.size())};
+        out.write(reinterpret_cast<const char*>(header), sizeof(header));
+        out.write(level_name.data(), level_name.size());
+        out.write(reinterpret_cast<const char*>(&width), sizeof(width));
+        out.write(reinterpret_cast<const char*>(&height), sizeof(height));
+        for (const Tile &t : tiles) {
+            DiskTile record{t.color, t.solid, {}, t.img, {t.layers[0], t.layers[1], t.layers[2]}, 0};
+            out.write(reinterpret_cast<const char*>(&record), sizeof(record));
         }
-        return true;
+        return bool(out);
     }
 
-    // release the tiles
-    void Level::releaseTiles() {
-        if(tiles != nullptr && width != 0) {
-            for(int i = 0; i < width; ++i) {
-                delete [] tiles[i];
-            }
-            delete [] tiles;
-            tiles = nullptr;
-        }
-    }
-
-    // serialize - save to stream
-   bool Level::serialize(std::ostream &out) {
-        if(tiles == nullptr) return false;
-        uint32_t type = 0x420;
-        out.write(reinterpret_cast<char*>(&type), sizeof(type));
-        uint32_t name_len = static_cast<uint32_t>(level_name.length());
-        out.write(reinterpret_cast<char*>(&name_len), sizeof(name_len));
-        out.write(reinterpret_cast<const char*>(level_name.c_str()), name_len);
-        out.write(reinterpret_cast<char*>(&width), sizeof(width));
-        out.write(reinterpret_cast<char*>(&height), sizeof(height));
-        for(int i = 0; i < width; ++i) {
-            for(int z = 0; z < height; ++z) {
-                out.write(reinterpret_cast<char*>(&tiles[i][z]), sizeof(tiles[i][z]));
-            }
-        }
-        return true;
-   }
-
-   void Level::serialize_text(std::ostream &out) {
-        out << "map " << "\"" << level_name << "\"" << " \"" << width << "x" << height << "\" {\n";
-        for(int i = 0; i < width; ++i) {
-            for(int z = 0; z < height; ++z) {
-                Tile *tile = at(i, z);
-                if(tile != nullptr) {
-                    out << "{ " << static_cast<int>(tile->color) << " " << static_cast<int>(tile->img) << " " << static_cast<int>(tile->solid) << " " << static_cast<int>(tile->layers[0]) << " " << static_cast<int>(tile->layers[1]) << " " << static_cast<int>(tile->layers[2]) << " }\n";
-                }
-            }
+    void Level::serialize_text(std::ostream &out) {
+        out << "map " << std::quoted(level_name) << " \"" << width << "x" << height << "\" {\n";
+        for (const Tile &t : tiles) {
+            out << "{ " << int(t.color) << " " << t.img << " " << int(t.solid)
+                << " " << int(t.layers[0]) << " " << int(t.layers[1]) << " " << int(t.layers[2]) << " }\n";
         }
         out << "};\n";
-   }
+    }
 
-
-   // unserialize - construct from stream
-   bool Level::unserialize(std::istream &in) {
-        uint32_t type = 0;
-        in.read(reinterpret_cast<char*>(&type), sizeof(type));
-        if(type != 0x420) return false;
-        char *tmp;
-        uint32_t name_len = 0;
-        in.read(reinterpret_cast<char*>(&name_len), sizeof(name_len));
-        tmp = new char [ name_len + 1 ];
-        in.read(reinterpret_cast<char*>(tmp), name_len);
-        tmp[name_len] = 0;
-        level_name = tmp;
-        delete [] tmp;
-        releaseTiles();
-        in.read(reinterpret_cast<char*>(&width), sizeof(width));
-        in.read(reinterpret_cast<char*>(&height), sizeof(height));
-        create(width, height, game::Tile{});
-        for(int i = 0; i < width; ++i) {
-            for(int z = 0; z < height; ++z) {
-                in.read(reinterpret_cast<char*>(&tiles[i][z]), sizeof(tiles[i][z]));
-            }
+    bool Level::unserialize(std::istream &in) {
+        Level next;
+        uint32_t header[2];
+        if (!in.read(reinterpret_cast<char*>(header), sizeof(header)) ||
+            header[0] != 0x420 || header[1] > 4096) return false;
+        next.level_name.resize(header[1]);
+        int32_t w, h;
+        if (!in.read(next.level_name.data(), header[1]) ||
+            !in.read(reinterpret_cast<char*>(&w), sizeof(w)) ||
+            !in.read(reinterpret_cast<char*>(&h), sizeof(h)) || !validSize(w, h)) return false;
+        next.create(w, h, {});
+        for (Tile &t : next.tiles) {
+            DiskTile record;
+            if (!in.read(reinterpret_cast<char*>(&record), sizeof(record))) return false;
+            t = Tile(record.color, record.solid, record.img);
+            std::copy_n(record.layers, 3, t.layers);
         }
+        *this = std::move(next);
         return true;
-   }
+    }
 
-   bool Level::unserialize_text(std::istream &in) {
-        std::string input;
-        std::getline(in, input);
-        if(in) {
-            auto start_pos = input.find("\"");
-            auto stop_pos = input.find("\"", start_pos+1);            
-            std::string text = input.substr(start_pos+1, stop_pos-start_pos-1);
-            level_name = text;
-            start_pos = input.find("\"", stop_pos+1);
-            stop_pos = input.find("\"", start_pos+1);
-            text = input.substr(start_pos+1, stop_pos-start_pos-1);
-            auto x = text.find("x");
-            std::string left = text.substr(0, x);
-            std::string right = text.substr(x+1, text.length()-x);
-            width = atoi(left.c_str());
-            height = atoi(right.c_str());
-            std::cout << "Map: " << level_name << " size " << width << "X" << height << "\n";
-            // todo construct level structure
-            releaseTiles();
-            create(width, height, game::Tile{});
-            for (int x = 0; x < width; ++x) {
-                for (int y = 0; y < height; ++y) {
-                    std::string line;
-                    std::getline(in, line);
-                    if(in) {
-                        std::string text_line = line.substr(1, line.length()-2);
-                        std::istringstream stream(text_line);
-                        int color = 0, img = 0, solid = 0, layer1 = 0, layer2 = 0, layer3 = 0;
-                        game::Tile *t = at(x, y);
-                        if(t != nullptr) {
-                            stream >> color >> img >> solid >> layer1 >> layer2 >> layer3;
-                            t->color = color;
-                            t->img = img;
-                            t->solid = solid;
-                            t->layers[0] = layer1;
-                            t->layers[1] = layer2;
-                            t->layers[2] = layer3;
-                        }
-                    }
-                }
-            } 
-        } else {
-            return false;
+    bool Level::unserialize_text(std::istream &in) {
+        Level next;
+        std::string tag;
+        char open, cross, close, brace;
+        int w, h;
+        if (!(in >> tag >> std::quoted(next.level_name) >> open >> w >> cross >> h >> close >> brace) ||
+            tag != "map" || next.level_name.size() > 4096 || open != '"' || cross != 'x' ||
+            close != '"' || brace != '{' || !validSize(w, h)) return false;
+        next.create(w, h, {});
+        for (Tile &t : next.tiles) {
+            unsigned color, solid, a, b, c;
+            uint64_t image;
+            if (!(in >> open >> color >> image >> solid >> a >> b >> c >> close) ||
+                open != '{' || close != '}' || image > UINT32_MAX ||
+                (color | solid | a | b | c) > 255) return false;
+            t = Tile(uint8_t(color), uint8_t(solid), uint32_t(image));
+            t.layers[0] = uint8_t(a);
+            t.layers[1] = uint8_t(b);
+            t.layers[2] = uint8_t(c);
         }
-
+        if (!(in >> tag) || tag != "};") return false;
+        *this = std::move(next);
         return true;
-   }
+    }
 
     // check Type
     bool Level::checkType(const Point &p, int type) {

@@ -10,11 +10,7 @@ namespace game {
 
     struct Tile {
         Tile() = default;
-        Tile(const Tile &tile);
-        Tile(uint8_t c, uint8_t s, uint8_t i);
-        Tile(Tile &&tile) = default;
-        Tile& operator=(const Tile &tile);
-        Tile& operator=(Tile &&tile) = default;
+        Tile(uint8_t c, uint8_t s, uint32_t i);
         uint8_t color = 0;
         uint8_t solid = 0;
         uint32_t img = 0;
@@ -28,7 +24,9 @@ namespace game {
     class Level {
     public:
         Level();
-        ~Level();
+        static constexpr int maxTiles = 4 * 1024 * 1024;
+        static bool validSize(int w, int h);
+        bool write(std::ostream &out, bool text);
         void setLevelName(const std::string &name);
         std::string getLevelName() const;
         bool loadLevelByName(const std::string &filename);
@@ -50,9 +48,7 @@ namespace game {
         bool checkRectForType(const Rect &r, int type);
         bool checkRectsForType(const std::vector<Rect> &v, int type);
    protected:
-        Tile **tiles;
-        bool resizeTiles(int32_t w, int32_t h);
-        void releaseTiles();
+        std::vector<Tile> tiles;
         bool serialize(std::ostream &out);
         bool unserialize(std::istream &in);
         void serialize_text(std::ostream &out);

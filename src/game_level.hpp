@@ -36,7 +36,9 @@ namespace game {
 
     protected:    
         Level level;
-        Camera cam;
+        Camera cam, playCamera;
+        bool inspecting = false;
+        unsigned int lastPan = 0;
         std::vector<Image> images;
         std::vector<CObject *> objects;
         std::vector<Image> object_images;
@@ -53,6 +55,7 @@ namespace game {
         static const int HALF_MAP_H = (720/16)/2;
         RenderObject *render_object;
         Hero hero;
+        bool complete = false;
         bool field_enabled = false;
         StarField field;
         ParticleEmiter emiter;

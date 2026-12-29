@@ -12,6 +12,7 @@ namespace game {
         static bool createWindow(const std::string &title, int w, int h);
         static void setObject(GameObject *obj);
         static void eventProc();
+        static void releaseObject();
         static int loop();
         static void quit();
         static void init_object(GameObject *obj);

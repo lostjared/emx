@@ -1,6 +1,5 @@
-#ifdef _WIN32
-#include"SDL.h"
-#endif
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
 #include<cstdint>
 #include"version.hpp"
 #include"window.hpp"
@@ -11,19 +10,27 @@
 
 int main(int argc, char **argv) {
 
+    SDL_SetMainReady();
     std::string assets_path;
 
     std::cout << argv[0] << " v" << GAME_VERSION << " (C) 2024 LostSideDead Software\n";
-    int width = 1280-16, height = 720-16;
+    int width = 1280, height = 720;
+    bool previewFrame = false;
     std::string def_level, background, gfx_file;
     game::GameLevel level;
 #ifndef FOR_WASM
+    if (argc == 2 && argv[1][0] != '-') {
+        def_level = argv[1];
+        argc = 1;
+    }
     Argz<std::string> argz(argc, argv);
     argz.addOptionSingleValue('r', "resolution ex 1280x720")
     .addOptionDoubleValue('R', "resolution", "resolution ex: 1280x720")
     .addOptionSingleValue('l', "level file")
     .addOptionSingleValue ('b',"background image")
     .addOptionSingleValue('g', "Graphics Package")
+    .addOptionSingle('h', "print help")
+    .addOptionSingle('t', "render a test frame and quit")
     .addOptionSingleValue('p', "path");
     int value = 0;
 
@@ -31,6 +38,7 @@ int main(int argc, char **argv) {
     try {
         while((value = argz.proc(arg)) != -1) {
             switch(value) {
+                case 't': previewFrame = true; break;
                 case 'p':
                     assets_path = arg.arg_value;
                     std::cout << "Using path: " << assets_path << "\n";
@@ -53,7 +61,7 @@ int main(int argc, char **argv) {
                     std::string right = arg.arg_value.substr(pos + 1);
                     width = atoi(left.c_str());
                     height = atoi(right.c_str());
-                    std::cout << " Ssetting resolution: " << arg.arg_value << "\n";
+                    std::cout << " Setting resolution: " << arg.arg_value << "\n";
                 }
                 break;
                 case 'l':
@@ -68,22 +76,22 @@ int main(int argc, char **argv) {
             }
         }
     } catch(const ArgException<std::string> &e) {
-        std::cout << "Syntax Error: " << e.text() << "\n";
+        std::cerr << "Syntax Error: " << e.text() << "\n";
+        return EXIT_FAILURE;
     }
 
     if(assets_path.empty()) {
-        assets_path = "assets";
+        char *base = SDL_GetBasePath();
+        assets_path = base ? std::string(base) + "assets" : "assets";
+        SDL_free(base);
         level.assets_path = assets_path;
         std::cout << "Using default assets path: " << assets_path << "\n";
     }
 
 
-    if(def_level.empty() || background.empty() || gfx_file.empty()) {
-        def_level = assets_path + "/levels/level1.lvl";
-        gfx_file = assets_path + "/img/level.gfx";
-        background = assets_path + "/img/backgrounds/bg1.bmp";
-        std::cout << "Game: default filenames..\n";
-    }
+    if (def_level.empty()) def_level = assets_path + "/levels/training.lvl";
+    if (gfx_file.empty()) gfx_file = assets_path + "/img/level.gfx";
+    if (background.empty()) background = assets_path + "/img/backgrounds/bg1.bmp";
 
 #else
     assets_path = "/assets";
@@ -92,7 +100,7 @@ int main(int argc, char **argv) {
     background = assets_path + "/img/backgrounds/bg1.bmp";
 #endif
 
-    if(!game::Window::createWindow("Game", width, height)) {
+    if(!game::Window::createWindow("EMX  |  Tab - Map view    A - Jump    S - Shoot    R - Restart", width, height)) {
         std::cerr << "Error on init.\n";
         return EXIT_FAILURE;
     }
@@ -101,5 +109,14 @@ int main(int argc, char **argv) {
     level.loadLevel(def_level,gfx_file,background);
     std::cout << "game: Level: " << def_level << " loaded.\n";
     fflush(stdout);
+    if (previewFrame) {
+        game::Window::eventProc();
+        level.keydown('\t');
+        game::Window::eventProc();
+        level.keydown('\t');
+        game::Window::eventProc();
+        game::Window::releaseObject();
+        return EXIT_SUCCESS;
+    }
     return game::Window::loop();
 }

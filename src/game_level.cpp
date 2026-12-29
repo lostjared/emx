@@ -29,6 +29,7 @@ namespace game {
 
     // new game
     void GameLevel::newGame() {
+        complete = false;
         score = 0;
         lives = 10;
         items = 0;
@@ -38,9 +39,10 @@ namespace game {
     void GameLevel::resetLevel() {
         cam.reset();
         hero.reset();
-        lives --;
-        if(lives <= 0) {
-            // game over
+        emiter.particles.clear();
+        if (--lives <= 0) {
+            newGame();
+            for (auto *object : objects) object->active = true;
         }
         // reset items / objects
         for(std::vector<CObject *>::size_type i = 0; i < objects.size(); ++i) {
@@ -48,9 +50,9 @@ namespace game {
         }
     }
 
-    // increment to next level
+    // A playtest has one map. Freeze it at the exit until the user restarts.
     void GameLevel::nextLevel() {
-        
+        complete = true;
     }
 
     // load level resources from gfx file
@@ -58,7 +60,7 @@ namespace game {
             GfxData data;
             if(data.open(gfx_file)) {
                 std::cout << "game: Opened resource file: " << gfx_file << "\n";
-                data.load([&](int obj, char *buffer, int size) {
+                bool ok = data.load([&](int obj, char *buffer, int size) {
                     switch(obj) {
                         case 0:
                             images.push_back(render_object->loadImage(buffer, size, Color(255, 255, 255)));
@@ -83,6 +85,10 @@ namespace game {
                             break;
                     }
                 });
+                if (!ok) {
+                    std::cerr << "Invalid graphics package: " << gfx_file << "\n";
+                    exit(EXIT_FAILURE);
+                }
             } else {
                 std::cout << "game: Could not open resource file: " << gfx_file << "....\n";
                 exit(EXIT_FAILURE);
@@ -122,10 +128,18 @@ namespace game {
             hero_images_right.erase(hero_images_right.begin(), hero_images_right.end());
 
 
+        g_img_l.clear();
+        g_img_r.clear();
+        stars.clear();
         loadResources(gfx_);
         loadResources(assets_path + "/img/hero.gfx");
         loadResources(assets_path + "/img/enemy1.gfx");
 
+        if (images.empty() || hero_images_left.size() < 9 || hero_images_right.size() < 9 ||
+            g_img_l.size() < 10 || g_img_r.size() < 10) {
+            std::cerr << "Incomplete graphics package\n";
+            exit(EXIT_FAILURE);
+        }
         hero.setImages(hero_images_left, hero_images_right);
 
         if(!shot.empty()) 
@@ -137,16 +151,17 @@ namespace game {
 
         if(!level.loadLevelByName(filename)) {
             std::cerr << "Error loading level..\n";
-            exit(0);
+            exit(EXIT_FAILURE);
         }
         
         bg_img = render_object->loadImage(background);        
 
-        if(background.find(assets_path + "/bg1.bmp") != std::string::npos) {
+        if(background == assets_path + "/img/backgrounds/bg1.bmp") {
             if(!stars.empty())
                 stars.erase(stars.begin(), stars.end());
 
             loadResources(assets_path + "/img/bg1.gfx");
+            if (stars.empty()) exit(EXIT_FAILURE);
             field.setImages(stars);
             field.init(25);
             field_enabled = true;
@@ -155,8 +170,8 @@ namespace game {
         }
 
 
-        int max_x = level.width * 16 - WINDOW_SIZE_WIDTH -1;
-        int max_y = level.height * 16 - WINDOW_SIZE_HEIGHT -1;
+        int max_x = level.width * 16 - WINDOW_SIZE_WIDTH;
+        int max_y = level.height * 16 - WINDOW_SIZE_HEIGHT;
         tsize = 16;
         cam.init(1280, 720, max_x, max_y);
         // free level objects
@@ -173,28 +188,16 @@ namespace game {
             for(int z = 0; z < level.height; ++z) {
                 Tile *tile = level.at(i, z);
                 if(tile != nullptr) {
-                    switch(tile->layers[0]) {
-                        case 1: 
-                        case 2:
-                        case 3:
-                        case 4:
-                        case 5:
-                        case 6:
-                        case 7: {
-                            Item *item = new Item(i, z, 0, tile->layers[0]-1, 10+(tile->layers[0]*5));
-                            item->setImages(object_images);
-                            objects.push_back(item);
-                            int index = objects.size()-1;
-                            tile->layers[1] = index;
-                        }
-                        break;
+                    int id = tile->layers[0];
+                    if (id && size_t(id) <= object_images.size()) {
+                        auto *item = new Item(i, z, 0, id - 1, 10 + id * 5);
+                        item->setImages(object_images);
+                        objects.push_back(item);
                     }
-                    if(tile->layers[2] > 0) {
-                        Enemy *e = new Enemy(i, z, tile->layers[2]);
-                        e->setImages(g_img_l, g_img_r);   
-                        objects.push_back(e);
-                        int index = objects.size()-1;
-                        tile->layers[1] = index;
+                    if (tile->layers[2] >= Walker && tile->layers[2] <= Hopper) {
+                        auto *enemy = new Enemy(i, z, tile->layers[2]);
+                        enemy->setImages(g_img_l, g_img_r);
+                        objects.push_back(enemy);
                     }
                 }
             }
@@ -219,7 +222,7 @@ namespace game {
                 }
             }
             for(std::vector<CObject *>::size_type o = 0; o < objects.size(); ++o) {
-                if(objects[o]->otype == 1 && PointInRect(Point(i->x, i->y), Rect(objects[o]->x, objects[o]->y, 2, 3))) {
+                if(objects[o]->otype == 1 && static_cast<Enemy*>(objects[o])->dangerous() && PointInRect(Point(i->x, i->y), Rect(objects[o]->x, objects[o]->y, 1, 3))) {
                     objects[o]->death();  
                     emiter.particles.erase(i); 
                     return;
@@ -230,8 +233,14 @@ namespace game {
 
     // draw the level
     void GameLevel::draw(RenderObject *ro) {
+        if (inspecting && ro->getTicks() - lastPan >= 16) {
+            lastPan = ro->getTicks();
+            int dx = int(ro->keyDown(Key::KEY_RIGHT)) - int(ro->keyDown(Key::KEY_LEFT));
+            int dy = int(ro->keyDown(Key::KEY_DOWN)) - int(ro->keyDown(Key::KEY_UP));
+            cam.move(1.0f, float(dx), float(dy));
+        }
         int start_col = cam.getX() / tsize;
-        int end_col = start_col + (cam.getWidth() / tsize);
+        int end_col = start_col + (cam.getWidth() / tsize) + (cam.getX() % tsize != 0);
         int start_row = cam.getY() / tsize;
         int end_row = start_row + (cam.getHeight() / tsize);
 
@@ -252,86 +261,58 @@ namespace game {
         for(int x = start_col; x < end_col; ++x) {
             for(int y = start_row; y < end_row; ++y) {
                 Tile *tile = level.at(x, y);
-                if(tile != nullptr && tile->img != 0) {
-                    int xx = (x - start_col) * tsize + off_x;
-                    int yy = (y - start_row) * tsize + off_y;
-                    if(tile->solid != 2 && tile->solid != 3)
-                    ro->drawAt(images[tile->img], xx, yy);                 
+                if (!tile) continue;
+                int xx = (x - start_col) * tsize + off_x;
+                int yy = (y - start_row) * tsize + off_y;
+                if (tile->img != 0 && tile->img < images.size())
+                    ro->drawAt(images[tile->img], xx, yy);
+                if (tile->solid == 2) {
+                    ro->fillRect({xx, yy + 12, 16, 4}, {255, 69, 89});
+                    ro->fillRect({xx + 5, yy + 5, 6, 7}, {255, 119, 89});
+                } else if (tile->solid == 3) {
+                    ro->fillRect({xx + 1, yy, 3, 16}, {255, 255, 255});
+                    ro->fillRect({xx + 4, yy, 12, 9}, {34, 239, 166});
                 }
             }
         }       
 
-        // draw objects
-        for(int x = start_col-16; x < end_col; ++x) {
-            for(int y = start_row-16; y < end_row; ++y) {
-                Tile *tile = level.at(x, y);
-                if(tile != nullptr && ((tile->layers[0] > 0 && tile->layers[0] <= 7) || (tile->layers[2] > 0))) {
-                    int xx = (x - start_col) * tsize + off_x;
-                    int yy = (y - start_row) * tsize + off_y;
-                    CObject *item = objects[tile->layers[1]];
-                    if(item->otype == 0)
-                        item->draw(ro, xx, yy);
-                }
-            }
-        }
-        // draw enemies
-        for(std::vector<CObject *>::size_type q = 0; q < objects.size(); ++q) {
-        done:   
-                if(objects[q]->otype == 1) {
-                    for(int x = start_col-16; x < end_col; ++x) {
-                        for(int y = start_row-16; y < end_row; ++y) {
-                            if(objects[q]->x == x && objects[q]->y == y) {
-                                int xx = (x - start_col) * tsize + off_x;
-                                int yy = (y - start_row) * tsize + off_y;
-                                objects[q]->draw(ro, xx, yy);
-                                ++q;
-                                goto done;
-                            }
-                        }
-                    }
-                }
-        }
-        // draw particles
-        for(int x = start_col; x < end_col; ++x) {
-            for(int y = start_row; y < end_row; ++y) {
-                Tile *tile = level.at(x, y);
-                if(tile != nullptr) {
-                    int xx = (x - start_col) * tsize + off_x;
-                    int yy = (y - start_row) * tsize + off_y;
-                    for(auto &i : emiter.particles) {
-                        if(i.x == x && i.y == y) {
-                            ro->drawAt(shot[i.type], xx, yy);                 
-                        }
-                    }
-                }
-            }
-        }    
-
-        // check rectangles
-        for(std::vector<CObject *>::size_type i = 0; i < objects.size(); ++i) {
-            if(objects[i]->otype == 1 && objects[i]->active) {
-                if(PointInRect(Point(hX(), hY()), Rect(objects[i]->x, objects[i]->y, 2, 3))) {
+        // Draw at current positions. Tile layer bytes cannot hold object indices
+        // on maps with over 255 objects.
+        for (auto *obj : objects) {
+            if (!obj->active) continue;
+            int px = obj->x * tsize - cx, py = obj->y * tsize - cy;
+            if (px < cam.getWidth() && py < cam.getHeight()) obj->draw(ro, px, py);
+            if (complete || inspecting) continue;
+            bool overlapX = hX() + 1 >= obj->x && hX() <= obj->x + 1;
+            if (obj->otype == 1) {
+                if (static_cast<Enemy*>(obj)->dangerous() && overlapX &&
+                    hY() + 3 >= obj->y && hY() <= obj->y + 3) {
                     resetLevel();
                     break;
                 }
-            } else if(objects[i]->otype == 0 && objects[i]->active) {
-                // todo: redo this
-                if(PointInRect(Point(hX(), hY()), Rect(objects[i]->x, objects[i]->y, 2, 2)) || PointInRect(Point(hX()+1, hY()), Rect(objects[i]->x, objects[i]->y, 2, 2)) || PointInRect(Point(hX()-1, hY()), Rect(objects[i]->x, objects[i]->y, 2, 2))) {
-                     try {
-                        Item *item = dynamic_cast<Item *>(objects[i]);
-                        if(item->item_type < 6) {
-                            objects[i]->active = false;
-                            score += item->item_amount;
-                            items += 1;
-                            break;
-                        }
-                    } catch(...) {
-                        std::cout << "game: cast error\n";
-                    }
+            } else {
+                auto *item = static_cast<Item*>(obj);
+                if (item->item_type < 6 && overlapX && hY() + 3 >= obj->y && hY() <= obj->y + 1) {
+                    score += item->grab();
+                    ++items;
                 }
             }
         }
+        for (const auto &p : emiter.particles)
+            ro->drawAt(shot[p.type], p.x * tsize - cx, p.y * tsize - cy);
 
+        if (inspecting) {
+            ro->fillRect({12, 12, 540, 40}, {11, 26, 40});
+            ro->printText(arial, 24, 18, "Map view    Arrows to pan    Tab to play", {100, 243, 205});
+            return;
+        }
+        if (complete) {
+            hero.draw(ro, 0, 0);
+            ro->fillRect({350, 315, 580, 90}, {11, 26, 40});
+            ro->printText(arial, 380, 331, "Level complete!   Score " + std::to_string(score), {64, 245, 185});
+            ro->printText(arial, 380, 365, "R to replay     Esc to close", {255, 255, 255});
+            return;
+        }
         unsigned int tick = ro->getTicks();
         static unsigned int prev_tick = 0;
         delta = float(tick-prev_tick)/1000;
@@ -385,9 +366,8 @@ namespace game {
                         if(hero.x <= HALF_MAP_W) {
                             hero.moveRight(false);                
                         } else {
-                            int hx = hero.x+cam.getCamX();
-                            if(hx >= level.width-HALF_MAP_W-1) {
-                                if(hero.draw_x < 1280-48) {
+                            if(cam.getX() >= level.width * 16 - WINDOW_SIZE_WIDTH) {
+                                if(hero.draw_x < 1280-32) {
                                     hero.moveRight(false);
                                 }
                             } else {
@@ -428,9 +408,9 @@ namespace game {
                     hero.restore();
             }
 
-            if(level.checkRectForType(Rect(hX(), hY(), 2, 4), 2)) {
+            if(level.checkRectForType(Rect(hX(), hY(), 1, 3), 2)) {
                 resetLevel();
-            } else if(level.checkRectForType(Rect(hX(), hY(), 2, 4), 3)) {
+            } else if(level.checkRectForType(Rect(hX(), hY(), 1, 3), 3)) {
                 nextLevel();
             }
 
@@ -446,8 +426,7 @@ namespace game {
                         if(hero.y < HALF_MAP_H) {
                             hero.moveDown(false);                
                         } else {
-                            int hy = hero.y+cam.getCamY();
-                            if(hy >= level.height-HALF_MAP_H-2) {
+                            if(cam.getY() >= level.height * 16 - WINDOW_SIZE_HEIGHT) {
                                 if(hero.draw_y < 720-64) {
                                     hero.moveDown(false);
                                 }
@@ -511,10 +490,16 @@ namespace game {
 
     // key press down
     void GameLevel::keydown(char key) {
-#ifdef DEBUG_MODE
-        if(key == 'r' || key == 'R')
+        if (key == '\t') {
+            if (inspecting) cam = playCamera;
+            else playCamera = cam;
+            inspecting = !inspecting;
+        } else if (key == 'r' || key == 'R') {
+            inspecting = false;
             resetLevel();
-#endif
+            newGame();
+            for (auto *obj : objects) obj->active = true;
+        }
     }
      
     // key press up

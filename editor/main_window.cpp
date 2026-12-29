@@ -1,849 +1,288 @@
-#include"main_window.hpp"
-#include<QPainter>
-#include<QMenuBar>
-#include<QAction>
-#include<QDir>
-#include<QApplication>
-#include<QMouseEvent>
-#include<QKeyEvent>
-#include<QFileDialog>
-#include<QMessageBox>
-#include<QProcess>
-#include<QThread>
-#include "gfx_file.hpp"
+#include "main_window.hpp"
+#include "new_window.hpp"
+#include "open_window.hpp"
+#include "run_window.hpp"
+#include "gfx_window.hpp"
+#include "pref_window.hpp"
+#include "export_window.hpp"
+#include "about_window.hpp"
+#include <QApplication>
+#include <QActionGroup>
+#include <QCloseEvent>
+#include <QDockWidget>
+#include <QFileDialog>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QSaveFile>
+#include <QStyle>
+#include <QScrollBar>
+#include <QStatusBar>
+#include <QToolBar>
+#include <sstream>
 
-// constructor - (window init)
 MainWindow::MainWindow() {
-    file_name = "Untitled.lvl";
-    map_init = false;
-    pos_x = pos_y = 0;
-    setGeometry(230, 90, 1280, 720+offset_y);
-    setFixedSize(1280, 720+offset_y);
+    resize(1290, 800);
     setWindowIcon(QIcon(":/images/col1.bmp"));
-    setWindowTitle(tr("Editor [Please Create/Open a Map]"));
-
-    en.push_back(QImage(":/images/char.png"));
-
-    tool_window = new ToolWindow(this);
-    tool_window->setGeometry(10, 90, 150, 480);
-    tool_window->show(); 
-
-    connect(tool_window->camera_x, SIGNAL(valueChanged(int)), this, SLOT(cameraChanged(int)));
-    connect(tool_window->camera_y, SIGNAL(valueChanged(int)), this, SLOT(cameraChanged(int)));    
-
-    new_window = new NewWindow(&level, this);
-    new_window->setMainWindow(this);
-    new_window->hide();
-
-    run_window = new RunWindow(this);
-    run_window->setMainWindow(this);
-    run_window->hide();
+    tools = new ToolWindow;
+    auto dock = new QDockWidget(tr("Drawing tools"), this);
+    dock->setWidget(tools);
+    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    addDockWidget(Qt::LeftDockWidgetArea, dock);
+    canvas = new MapCanvas(tools);
+    scroll = new QScrollArea;
+    scroll->setWidget(canvas);
+    scroll->setAlignment(Qt::AlignCenter);
+    scroll->setBackgroundRole(QPalette::Dark);
+    setCentralWidget(scroll);
+    canvas->attachOverview(scroll);
+    auto coordinates = new QLabel;
+    statusBar()->addPermanentWidget(coordinates);
+    connect(canvas, &MapCanvas::positionChanged, coordinates, &QLabel::setText);
+    connect(tools->zoom, qOverload<int>(&QComboBox::currentIndexChanged), this, &MainWindow::zoom);
+    connect(&canvas->history, &QUndoStack::cleanChanged, this, &MainWindow::updateTitle);
 
     debug_window = new DebugWindow(this);
-    debug_window->setGeometry(230, 840+offset_y, 640, 320);
-    debug_window->show();
+    createDialog = new NewWindow(this);
+    openDialog = new OpenWindow(this);
+    runDialog = new RunWindow(this);
+    graphicsDialog = new GfxWindow(this);
+    graphicsDialog->setMainWindow(this);
+    preferences = new PrefWindow(this);
+    preferences->setMainWindow(this);
+    exportDialog = new ExportWindow(this);
+    exportDialog->setMainWindow(this);
+    auto about = new AboutWindow(this);
+    auto bar = addToolBar(tr("Map"));
+    bar->setMovable(false);
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    auto action = [this](QMenu *menu, QString text, QKeySequence key, auto fn) {
+        auto a = menu->addAction(text);
+        a->setShortcut(key);
+        connect(a, &QAction::triggered, this, fn);
+        return a;
+    };
+    auto file = menuBar()->addMenu(tr("&File"));
+    bar->addAction(action(file, tr("New"), QKeySequence::New, [this] { createDialog->open(); }));
+    bar->addAction(action(file, tr("Open"), QKeySequence::Open, [this] { openDialog->open(); }));
+    bar->addAction(action(file, tr("Save"), QKeySequence::Save, [this] { saveFile(); }));
+    action(file, tr("Save As..."), QKeySequence("Ctrl+Shift+S"), [this] { saveFileAs(); });
+    action(file, tr("Export..."), QKeySequence("Ctrl+E"), [this] { exportDialog->open(); });
+    file->addSeparator();
+    action(file, tr("Exit"), QKeySequence::Quit, [this] { close(); });
 
-    gfx_window = new GfxWindow(this);
-    gfx_window->setMainWindow(this);
-    gfx_window->setGeometry(450, 175, 800, 600);
-    gfx_window->hide();
-
-    open_window = new OpenWindow(this);
-    open_window->setMainWindow(this);
-    open_window->hide();
-
-    about_window = new AboutWindow(this);
-    about_window->hide();
-
-    pref_window = new PrefWindow(this);
-    pref_window->setMainWindow(this);
-    pref_window->hide();
-
-    export_window = new ExportWindow(this);
-    export_window->setLevel(&level);
-    export_window->setMainWindow(this);
-    export_window->hide();
-
-    file_menu = menuBar()->addMenu(tr("&File"));
-    file_new = new QAction(tr("New Map"), this);
-    file_new->setShortcut(tr("Ctrl+N"));
-    connect(file_new, SIGNAL(triggered()), this, SLOT(openNewMenu()));
-    file_menu->addAction(file_new);
-    file_menu->addSeparator();
-    //setMouseTracking(true);
-    file_load = new QAction(tr("Open Map"), this);
-    file_load->setShortcut(tr("Ctrl+O"));
-    connect(file_load, SIGNAL(triggered()), this, SLOT(loadFile()));
-    file_menu->addAction(file_load);
-    file_save = new QAction(tr("Save Map"), this);
-    file_save->setShortcut(tr("Ctrl+S"));
-    connect(file_save, SIGNAL(triggered()), this, SLOT(saveFile()));
-    file_menu->addAction(file_save);
-    file_save_as = new QAction(tr("Save Map As"), this);
-    file_save_as->setShortcut(tr("Ctrl+A"));
-    connect(file_save_as, SIGNAL(triggered()), this, SLOT(saveFileAs()));
-    file_menu->addAction(file_save_as);
-
-    export_file = new QAction(tr("E&xport"), this);
-    export_file->setShortcut(tr("Ctrl+E"));
-    connect(export_file, SIGNAL(triggered()), this, SLOT(exportFile()));
-
-    file_menu->addAction(export_file);
-    
-    file_menu->addSeparator();
-    
-    
-    file_pref = new QAction(tr("Preferences"), this);
-
-    connect(file_pref, SIGNAL(triggered()), this, SLOT(openPref()));
-
-    file_menu->addAction(file_pref);
-    file_menu->addSeparator();
-
-    file_exit = new QAction(tr("E&xit"), this);
-    connect(file_exit, SIGNAL(triggered()), this, SLOT(shutdownProgram()));
-    file_menu->addAction(file_exit);
-
-    level_menu = menuBar()->addMenu(tr("&Level"));
-    level_left = new QAction(tr("Scroll Left"));
-    level_left->setShortcut(tr("Ctrl+Left"));
-    connect(level_left, SIGNAL(triggered()), this, SLOT(levelLeft()));
-    level_menu->addAction(level_left);
-
-    level_right = new QAction(tr("Scroll Right"));
-    level_right->setShortcut(tr("Ctrl+Right"));
-    connect(level_right, SIGNAL(triggered()), this, SLOT(levelRight()));
-    level_menu->addAction(level_right);
-
-    level_up = new QAction(tr("Scroll Up"));
-    level_up->setShortcut(tr("Ctrl+Up"));
-    connect(level_up, SIGNAL(triggered()), this, SLOT(levelUp()));
-    level_menu->addAction(level_up);
-
-    level_down = new QAction(tr("Scroll Down"));
-    level_down->setShortcut(tr("Ctrl+Down"));
-    connect(level_down, SIGNAL(triggered()), this, SLOT(levelDown()));
-    level_menu->addAction(level_down);
-    connect(tool_window->hover_object, SIGNAL(stateChanged(int)), this, SLOT(updateMap(int)));
-
-    level_menu->addSeparator();
-
-    level_gfx = new QAction(tr("Level Graphics"));
-    connect(level_gfx, SIGNAL(triggered()), this, SLOT(levelGraphicsOpen()));
-    level_gfx->setShortcut(tr("Ctrl+G"));
-    level_menu->addAction(level_gfx);
-
-    run_menu = menuBar()->addMenu(tr("&Run"));
-    run_settings = new QAction(tr("Run &Settings"));
-    run_settings->setShortcut(tr("Ctrl+E"));
-    connect(run_settings, SIGNAL(triggered()), this, SLOT(runSettings()));
-    run_menu->addAction(run_settings);
-    run_menu->addSeparator();
-    run_exec = new QAction(tr("&Run"));
-    run_exec->setShortcut(tr("Ctrl+R"));
-    connect(run_exec, SIGNAL(triggered()), this, SLOT(runExec()));
-    run_menu->addAction(run_exec);
-
-    view_menu = menuBar()->addMenu(tr("&View"));
-    view_show_tool = new QAction(tr("Show ToolBox"));
-    view_show_tool->setShortcut(tr("Ctrl+T"));
-    connect(view_show_tool, SIGNAL(triggered()), this, SLOT(showTool()));
-
-    view_menu->addAction(view_show_tool);
-
-    help_menu = menuBar()->addMenu(tr("&Help"));
-    help_about = new QAction(tr("&About"));
-    connect(help_about, SIGNAL(triggered()), this, SLOT(showAbout()));
-    help_menu->addAction(help_about);    
-
-    setMouseTracking(true);
-    debug_window->clear();
-    debug_window->Log("editor: successfully initalized..\n");
-    cursor_visible = false;
-}
-// close event
-void MainWindow::closeEvent(QCloseEvent *) {
-    if(proc_run == true) {
-        proc->terminate();
-        proc->waitForFinished();
-        proc_run = false;
-        delete proc;
-        proc = nullptr;
-    } else if(modified == true && map_init == true) {
-        askSave();
-   }
-}
-// shutdown the program
-void MainWindow::shutdownProgram() {
-    if(proc_run == true) {
-        proc->terminate();
-        proc->waitForFinished();
-        proc_run = false;
-        delete proc;
-        proc = nullptr;
-    } else if(modified == true && map_init == true) {
-        askSave();
+    auto edit = menuBar()->addMenu(tr("&Edit"));
+    auto undo = canvas->history.createUndoAction(this);
+    auto redo = canvas->history.createRedoAction(this);
+    undo->setShortcuts(QKeySequence::Undo);
+    redo->setShortcuts({QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")});
+    edit->addActions({undo,redo});
+    bar->addSeparator();
+    bar->addActions({undo,redo});
+    action(edit, tr("Cancel stroke"), QKeySequence(Qt::Key_Escape), [this] { canvas->cancel(); });
+    edit->addSeparator();
+    auto drawing = addToolBar(tr("Drawing"));
+    drawing->setMovable(false);
+    auto modes = new QActionGroup(this);
+    QString shortcuts = "BEFLRXION";
+    for (int i = 0; i < tools->tool->count(); ++i) {
+        auto select = action(edit, tools->tool->itemText(i).section("    ",0,0), QKeySequence(shortcuts.mid(i,1)),
+               [this,i] { tools->tool->setCurrentIndex(i); });
+        select->setCheckable(true);
+        select->setChecked(i == 0);
+        modes->addAction(select);
+        drawing->addAction(select);
+        connect(tools->tool, qOverload<int>(&QComboBox::currentIndexChanged), this,
+                [i,select](int current) { select->setChecked(current == i); });
     }
-    QApplication::exit(0);
-}
-// ask to save
-void MainWindow::askSave() {
-    QMessageBox msgbox;
-    msgbox.setWindowTitle("Do you wish to save?");
-    msgbox.setText("Do you wish to save?");
-    msgbox.setIcon(QMessageBox::Icon::Question);
-    msgbox.setStandardButtons(QMessageBox::Yes);
-    msgbox.addButton(QMessageBox::No);
-    msgbox.setDefaultButton(QMessageBox::Yes);
-    if(msgbox.exec() == QMessageBox::Yes) {
-        saveFile();
-        modified = false;
-    }
-}
-// read from standard output on QProcess
-void MainWindow::readStdout() {
-    if(proc_run) {
-        QString data = proc->readAll();
-        std::cout << data.toStdString() << "\n";
-        debug_window->Log(data);
-    }
-}
+    bar->addSeparator();
+    bar->addAction(action(edit, tr("Brush size..."), QKeySequence("Ctrl+B"), [this] { preferences->open(); }));
+    action(edit, tr("Graphics packages..."), QKeySequence("Ctrl+G"), [this] { showGfx(); });
+    auto view = menuBar()->addMenu(tr("&View"));
+    auto toggle = dock->toggleViewAction();
+    toggle->setShortcut(QKeySequence("Ctrl+T"));
+    view->addAction(toggle);
+    action(view, tr("Toggle grid"), QKeySequence("G"), [this] { tools->grid->toggle(); });
+    action(view, tr("Zoom in"), QKeySequence::ZoomIn, [this] {
+        tools->zoom->setCurrentIndex(qMin(5, tools->zoom->currentIndex()+1));
+    });
+    action(view, tr("Zoom out"), QKeySequence::ZoomOut, [this] {
+        tools->zoom->setCurrentIndex(qMax(0, tools->zoom->currentIndex()-1));
+    });
+    action(view, tr("Console"), QKeySequence("Ctrl+D"), [this] { debug_window->show(); });
+    auto pan = [&](QString label, QString key, QScrollBar *axis, int step) {
+        action(view, label, QKeySequence("Ctrl+"+key), [this,axis,step] {
+            axis->setValue(axis->value() + step * canvas->cell);
+        });
+    };
+    pan(tr("Left"), "Left", scroll->horizontalScrollBar(), -1);
+    pan(tr("Right"), "Right", scroll->horizontalScrollBar(), 1);
+    pan(tr("Up"), "Up", scroll->verticalScrollBar(), -1);
+    pan(tr("Down"), "Down", scroll->verticalScrollBar(), 1);
+    auto run = menuBar()->addMenu(tr("&Run"));
+    play = action(run, tr("Play"), QKeySequence("Ctrl+R"), [this] { runExec(); });
+    play->setShortcuts({QKeySequence("Ctrl+R"), QKeySequence("F5")});
+    play->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+    bar->addSeparator();
+    bar->addAction(play);
+    action(run, tr("Run settings..."), QKeySequence("Ctrl+Shift+R"), [this] { runDialog->open(); });
+    auto help = menuBar()->addMenu(tr("&Help"));
+    action(help, tr("About"), {}, [about] { about->show(); });
+    viewer.setProcessChannelMode(QProcess::MergedChannels);
+    connect(&viewer, &QProcess::readyReadStandardOutput, this, [this] {
+        debug_window->Log(QString::fromUtf8(viewer.readAllStandardOutput()));
+    });
+    connect(&viewer, qOverload<int,QProcess::ExitStatus>(&QProcess::finished), this,
+            [this](int code, QProcess::ExitStatus) {
+        play->setText(tr("Play"));
+        play->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+        statusBar()->showMessage(code ? tr("Viewer stopped. See View > Console for details.") :
+                                        tr("Playtest finished"), 6000);
+    });
 
-// paint the window to screen
-void MainWindow::paintEvent(QPaintEvent *) {
-
-    QPainter paint(this);
-    paint.fillRect(QRect(0, 0, 1280, 720), QColor(255,255,255));
-
-    for(int i = 0; i < MAP_WIDTH; ++i) {
-        for(int z = 0; z < MAP_HEIGHT; ++z) {
-            int x = (i*16)+offset_x;
-            int y = (z*16)+offset_y;
-            game::Tile *tile = level.at(pos_x+i, pos_y+z);
-            if(map_init == false) {
-                paint.fillRect(QRect(x, y, 15, 15), QColor(0, 0, 0));
-            } else {
-                if(images.size()>0 && tile->img < images.size())
-                   paint.drawImage((i*16)+offset_x, (z*16)+offset_y, images[tile->img], 0, 0, 16, 16);
-            }
-        }
-    }
-    drawLayer1(paint);
-    drawLayer2(paint);
-    drawLayer3(paint);
-
-    if(cursor_visible == true) {
-        
-        if(images.size()>0) {
-            QImage &img = (tool_window->hover_object->isChecked()) ? col[tool_window->tile_objects->currentIndex()] : images[tool_window->tiles->currentIndex()];
-            int cx = draw_pos.x(), cy = draw_pos.y();
-            int zx = 0, zy = 0;
-            if(game::atPoint(cx, cy-offset_y, 16, 16, zx, zy)) {
-                cx = (zx*16)+offset_x, cy = (zy*16)+offset_y;
-                paint.drawImage(cx, cy, img);
-                int im_width = img.width();
-                int im_height = img.height();
-
-                if(tool_window->hover_object->isChecked() == false) {
-                    im_width = pen_x * 16;
-                    im_height = pen_y * 16;
-                }
-                paint.fillRect(QRect(cx, cy-1, im_width, 1), QColor(qRgb(255, 255, 255)));
-                paint.fillRect(QRect(cx, cy+im_height, im_width, 1), QColor(qRgb(255, 255, 255)));
-                paint.fillRect(QRect(cx, cy-1, 1, im_height), QColor(qRgb(255,255,255)));
-                paint.fillRect(QRect(cx+im_width, cy-1, 1, im_height), QColor(qRgb(255,255,255)));
-            }
-        }
-    }
+    // Open the demo as an untitled copy so Save never overwrites the example.
+    QString root = QApplication::applicationDirPath() + "/assets";
+    game::Level starter;
+    if (!starter.loadLevel((root + "/levels/training.lvl").toStdString()))
+        starter.create(160, 45, {});
+    replaceMap(std::move(starter), root + "/img/level.gfx", root + "/img/backgrounds/bg1.bmp");
 }
 
-// update the map
-void MainWindow::updateMap(int) {        
-    update();
+void MainWindow::zoom(int index) {
+    static const int sizes[] = {8,12,16,24,32,48};
+    auto x = scroll->horizontalScrollBar(), y = scroll->verticalScrollBar();
+    QPoint mid = scroll->viewport()->rect().center();
+    QPoint focus = canvas->mapFrom(scroll->viewport(), mid);
+    double factor = double(sizes[index])/canvas->cell;
+    canvas->setScale(sizes[index]);
+    x->setValue(qRound(focus.x()*factor)-mid.x());
+    y->setValue(qRound(focus.y()*factor)-mid.y());
 }
 
-// draw layer 1
-void MainWindow::drawLayer1(QPainter & paint) {
-    for(int i = 0; i < MAP_WIDTH; ++i) {
-        for(int z = 0; z < MAP_HEIGHT; ++z) {
-            int x = (i*16)+offset_x;
-            int y = (z*16)+offset_y;
-            game::Tile *tile = level.at(pos_x+i, pos_y+z);
-            if(tile != nullptr) {
-                if(tile->layers[2] > 0) {
-                    paint.drawImage(x, y, en[tile->layers[2]-1]);
-                } else if(tile->layers[0] > 0 && tile->layers[0] <= col.size()) {
-                    paint.drawImage(x, y, col[tile->layers[0]-1]);
-                }
-            }
-        }
-    }
-}
- 
-void MainWindow::drawLayer2(QPainter & /*paint*/) {
-
-}
- 
-void MainWindow::drawLayer3(QPainter & /*paint*/) {
-
+bool MainWindow::askSave() {
+    if (canvas->history.isClean()) return true;
+    auto choice = QMessageBox::question(this, tr("Unsaved edits"), tr("Save your changes before continuing?"),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    return choice == QMessageBox::Discard || (choice == QMessageBox::Save && saveFile());
 }
 
-// mouse move event
-void MainWindow::mouseMoveEvent(QMouseEvent *e) {
-    if(map_init == true) { 
-            cursor_visible = true;
-            draw_pos = e->pos();
-    } 
-    if(e->buttons() & Qt::MouseButton::LeftButton) {
-        setTile(e->pos());
-    } else if(e->buttons() & Qt::MouseButton::RightButton) {
-        setObject(e->pos());
-    } 
-    update();
-    
+void MainWindow::closeEvent(QCloseEvent *e) {
+    if (!askSave()) { e->ignore(); return; }
+    stopViewer();
+    e->accept();
 }
 
-// mouse press event
-void MainWindow::mousePressEvent(QMouseEvent *e) {
-    if(e->button() == Qt::MouseButton::LeftButton) {
-        setTile(e->pos());
-        update();
-    } else if(e->button() == Qt::MouseButton::RightButton) {
-        setObject(e->pos());
-        update();
-    }
-}
-
-// mouse leave event
-void MainWindow::leaveEvent(QEvent *) {
-   cursor_visible = false;
-   update();
-}
-
-// key press event
-void MainWindow::keyPressEvent(QKeyEvent *e) {
-    switch(e->key()) {
-        case Qt::Key::Key_Left:
-        if(pos_x > 0) pos_x--;
-        break;
-        case Qt::Key::Key_Right:
-        if(pos_x < level.width - (1280/16))
-        pos_x++;
-        break;
-        case Qt::Key::Key_Up:
-        if(pos_y > 0) pos_y--;
-        break;
-        case Qt::Key::Key_Down:
-        if(pos_y < level.height - (720/16))
-        pos_y++;
-        break;
-    }
-    tool_window->camera_x->setSliderPosition(pos_x);
-    tool_window->camera_y->setSliderPosition(pos_y);
-    updateLabelText();
-    update();
-}
-
-// set the tile from mouse event
-void MainWindow::setTile(const QPoint &pos) {
-    if(map_init == true) {
-        modified = true;
-        int x,y;
-        if(game::atPoint(pos.x(), pos.y()-offset_y,16,16,x, y)) {
-            game::Tile *tile = level.at(pos_x+x, pos_y+y);
-            if(tile != nullptr) {
-                //tile->img = 2;
-                switch(tool_window->tool->currentIndex()) {
-                    case 0: {
-                        int pos_start_x = pos_x+x;
-                        int pos_start_y = pos_y+y;
-                        for(int i = pos_start_x; i < pos_start_x+pen_x; ++i) {
-                            for(int z = pos_start_y; z < pos_start_y+pen_y; ++z) {
-                                game::Tile *tile = level.at(i, z);
-                                if(tile != nullptr) {
-                                    tile->setTile(tiles[tool_window->tiles->currentIndex()]);
-                                }
-                            }
-                        }
-                    }
-                        break;
-                    case 1: {
-                        int pos_start_x = pos_x+x;
-                        int pos_start_y = pos_y+y;
-                        for(int i = pos_start_x; i < pos_start_x+pen_x; ++i) {
-                            for(int z = pos_start_y; z < pos_start_y+pen_y; ++z) {
-                                game::Tile *tile = level.at(i, z);
-                                if(tile != nullptr) {
-                                    tile->setTile(tiles[0]);
-                                }
-                            }
-                        }
-                    }
-                        break;
-                    case 2:
-                       for(int i = pos_x; i < pos_x+(1280/16) && i < level.width; ++i) {
-                            for(int z = pos_y; z < pos_y+(720/16) && z < level.height; ++z) {
-                                game::Tile *tile = level.at(i, z);
-                                if(tile != nullptr) {
-                                    *tile = tiles[tool_window->tiles->currentIndex()];
-                                }
-                            }
-                        }
-                        break;
-                    case 3: {
-                        game::Tile *tile = level.at(pos_x+x, pos_y+y);
-                        if(tile != nullptr) {
-                            tile->layers[2] = 1+tool_window->char_objects->currentIndex();
-                        }
-                    }
-                        break;
-                }
-            } 
-        }
-    }
-}
-
-// set object triggered by mouse event
-void MainWindow::setObject(const QPoint &pos) {
-    if(map_init == true) {
-        modified = true;
-        if(tool_window->tool->currentIndex() == 1) {
-            int width = col[tool_window->tile_objects->currentIndex()].width();
-            int height = col[tool_window->tile_objects->currentIndex()].height();
-            int px = pos.x();
-            int py = pos.y()-offset_y;
-            for(int i = 0; i < MAP_WIDTH; ++i) {
-                for(int z = 0; z < MAP_HEIGHT; ++z) {
-                    game::Tile *tile = level.at(pos_x+i, pos_y+z);
-                    if(tile != nullptr) {
-                        int x = (i*16-16);
-                        int y = (z*16-16);
-                        if(tile->layers[0] > 0) {
-                            if(px >= x && px <= x+width && py >= y && py <= y+height) {
-                                tile->layers[0] = 0;
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-            return;
-        }
-        int x,y;
-        if(game::atPoint(pos.x(), pos.y()-offset_y, 16,16, x, y)) {
-            game::Tile *tile = level.at(pos_x+x, pos_y+y);
-            if(tile != nullptr) {
-                switch(tool_window->tool->currentIndex()) {
-                    case 0:
-                        tile->layers[0] = tool_window->tile_objects->currentIndex()+1;
-                    break;
-                }
-            } 
-        }
-    }   
-}
-
-void MainWindow::exportFile() {
-    if(map_init == true)
-        export_window->show();
-    else {
-        // print out message
-        QMessageBox msgbox;
-        msgbox.setText("Must create/open map to export");
-        msgbox.setWindowTitle("Error exporting map");
-        msgbox.setIcon(QMessageBox::Icon::Warning);
-        msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-        msgbox.exec();
-    }
-}
-
-
-// created a new map
-void MainWindow::createdNewMap() { 
-    updateTitle();
-    tool_window->camera_x->setMinimum(0);
-    tool_window->camera_x->setMaximum(level.width-(1280/16));
-    tool_window->camera_y->setMinimum(0);
-    tool_window->camera_y->setMaximum(level.height-(720/16));
-    tool_window->camera_x->setSliderPosition(0);
-    tool_window->camera_y->setSliderPosition(0);
-    map_init = true;
-    update();
-    QString txt;
-    QTextStream stream(&txt);
-    stream << tr("editor: Created new map: [") << level.width << "x" << level.height << "]\n";
-    debug_window->Log(txt);
-    modified = false;
-}
-
-// update title
 void MainWindow::updateTitle() {
-    QString title;
-    QTextStream stream(&title);
-    stream << file_name << " - Map [" << level.width << "x" << level.height << "] - " << level.getLevelName().c_str();
-    setWindowTitle(title);
-    pref_window->setMaxSize(level.width, level.height);
-
+    auto &level = canvas->level;
+    setWindowTitle(tr("%1[*]  /  %2  (%3 x %4)  -  EMX Editor")
+        .arg(fileName.isEmpty() ? tr("Untitled") : QFileInfo(fileName).fileName())
+        .arg(QString::fromStdString(level.getLevelName())).arg(level.width).arg(level.height));
+    setWindowModified(!canvas->history.isClean());
 }
 
-// camera scroll bar changed
-void MainWindow::cameraChanged(int) {
-    pos_x = tool_window->camera_x->sliderPosition();
-    pos_y = tool_window->camera_y->sliderPosition();
-    updateLabelText();
-    update();
-}
-
-// update labels
-void MainWindow::updateLabelText() {
-    QString lbl;
-    QTextStream stream(&lbl);
-    stream << "Camera X: " << pos_x;
-    tool_window->lbl_x->setText(lbl);
-    lbl = "";
-    stream << "Camera Y: " << pos_y;
-    tool_window->lbl_y->setText(lbl);
-}
-
-// open new menu
-void MainWindow::openNewMenu() {
-     if(modified == true) {
-        askSave();
-    }
-    new_window->show();
-}
-// save file to disk
-void MainWindow::saveFile() {
-
-    if(file_name == "Untitled.lvl")
-        saveFileAs();
-    else {
-        if(!level.saveLevel(file_name.toStdString())) {
-                QMessageBox msgbox;
-                msgbox.setText("Error on load of map");
-                msgbox.setWindowTitle("Error loading map");
-                msgbox.setIcon(QMessageBox::Icon::Warning);
-                msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-                msgbox.exec();
-            } else {
-                updateTitle();
-                debug_window->Log(tr("editor: Saved level.\n"));
-                modified = false;
-            }
-    }
-}
-// save file as
-void MainWindow::saveFileAs() {
-    if(map_init == true) {
-        QString filename = QFileDialog::getSaveFileName(nullptr, tr("Save File"), "", tr("LVL (*.lvl)"));
-        if(filename != "") {
-            if(!level.saveLevel(filename.toStdString())) {
-                QMessageBox msgbox;
-                msgbox.setText("Error on load of map");
-                msgbox.setWindowTitle("Error loading map");
-                msgbox.setIcon(QMessageBox::Icon::Warning);
-                msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-                msgbox.exec();
-            } else {
-                file_name = filename;
-                debug_window->Log(tr("editor: Saved level as: ") + file_name + "\n");
-                updateTitle();
-                modified = false;
-            }
-        }
-    }
-}
-
-// TODO: Replace with Open Dialog window
-void MainWindow::loadFile() {
-    debug_window->Log("editor: Select Level File, Graphics File, Extraction location, and background bitmap\n");
-    open_window->show();
-}
-
-// load level file from disk
-bool MainWindow::loadLevelFile(const QString &filename, const QString &gfx_file, const QString &background, const QString &dir) {
-    if(!loadGfx(gfx_file, dir, background)) {
+bool MainWindow::replaceMap(game::Level &&map, const QString &graphics, const QString &background,
+                            const QString &filename) {
+    if (!askSave()) return false;
+    if (!canvas->loadGraphics(graphics, background)) {
+        QMessageBox::warning(this, tr("Graphics unavailable"), tr("Check the graphics package and background bitmap."));
         return false;
     }
-    if(level.loadLevelByName(filename.toStdString())) {
-        createdNewMap();
-        file_name = filename;
-        updateTitle();
-        update();
-    } else {
-        QMessageBox msgbox;
-        msgbox.setText("Could not load map");
-        msgbox.setWindowTitle("Error on load");
-        msgbox.setIcon(QMessageBox::Icon::Warning);
-        msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-        msgbox.exec();
-        return false;
-    }
-    modified = false;
+    stopViewer();
+    fileName = filename;
+    graphicsFile = graphics;
+    runDialog->exec_bg->setText(background);
+    canvas->setMap(std::move(map));
+    preferences->setMaxSize(canvas->level.width, canvas->level.height);
+    canvas->brush = canvas->brush.boundedTo({canvas->level.width, canvas->level.height});
+    scroll->horizontalScrollBar()->setValue(0);
+    scroll->verticalScrollBar()->setValue(0);
+    updateTitle();
+    statusBar()->showMessage(tr("Draw with the left mouse button. F5 plays a temporary copy."));
     return true;
 }
 
-// scroll level  - up
-void MainWindow::levelUp() {
-   if(pos_y > 0) pos_y--;
-    tool_window->camera_y->setSliderPosition(pos_y);
-    updateLabelText();
-    update();
-}
-// scroll level  - down 
-void MainWindow::levelDown() {
-    if(pos_y < level.height - (720/16))
-        pos_y++;
-
-    tool_window->camera_y->setSliderPosition(pos_y);
-    updateLabelText();
-    update();
-}
-// scroll level  - left
-void MainWindow::levelLeft() {
-    if(pos_x > 0)
-        pos_x--;
-
-    tool_window->camera_x->setSliderPosition(pos_x);
-    updateLabelText();
-    update();
-}
-// scroll level  - right
-void MainWindow::levelRight() {
-    if(pos_x < level.width - (1280/16))
-        pos_x++;
-    tool_window->camera_x->setSliderPosition(pos_x);
-    updateLabelText();
-    update();
-}
-// show level graphics window
-void MainWindow::levelGraphicsOpen() {
-    gfx_window->show();
+bool MainWindow::loadLevelFile(const QString &path, const QString &graphics, const QString &background) {
+    game::Level map;
+    if (!map.loadLevelByName(path.toStdString())) {
+        QMessageBox::warning(this, tr("Cannot open map"), tr("Check the level file and its format."));
+        return false;
+    }
+    return replaceMap(std::move(map), graphics, background, path);
 }
 
-// show run settings
-void MainWindow::runSettings() {
-    run_window->show();
+bool MainWindow::writeMap(const QString &path, bool text) {
+    std::ostringstream stream(std::ios::binary);
+    QSaveFile file(path);
+    if (canvas->level.write(stream, text) && file.open(QIODevice::WriteOnly)) {
+        const auto data = stream.str();
+        if (file.write(data.data(), data.size()) == qint64(data.size()) && file.commit()) return true;
+    }
+    QMessageBox::warning(this, tr("Save failed"), path + "\n" + file.errorString());
+    return false;
 }
 
-// process stopped
-void MainWindow::procStopped(int, QProcess::ExitStatus) {
-    std::cout << proc->readAllStandardOutput().toStdString();
-    run_exec->setText(tr("&Run"));
-    debug_window->Log("editor: Map successfully exited.\n");
-    proc_run = false;
+bool MainWindow::saveFile() {
+    if (fileName.isEmpty()) return saveFileAs();
+    if (!writeMap(fileName, fileName.endsWith(".txt", Qt::CaseInsensitive))) return false;
+    canvas->history.setClean();
+    updateTitle();
+    statusBar()->showMessage(tr("Saved %1").arg(fileName), 5000);
+    return true;
 }
-// run test executable with map
+
+bool MainWindow::saveFileAs() {
+    QString path = QFileDialog::getSaveFileName(this, tr("Save map"), fileName, tr("Binary level (*.lvl);;Text level (*.txt)"));
+    if (path.isEmpty()) return false;
+    if (!path.endsWith(".txt", Qt::CaseInsensitive) && !path.endsWith(".lvl", Qt::CaseInsensitive)) path += ".lvl";
+    const QString previous = fileName;
+    fileName = path;
+    if (saveFile()) return true;
+    fileName = previous;
+    return false;
+}
+
+void MainWindow::stopViewer() {
+    if (viewer.state() == QProcess::NotRunning) return;
+    viewer.terminate();
+    if (!viewer.waitForFinished(1200)) {
+        viewer.kill();
+        viewer.waitForFinished(1200);
+    }
+}
+
 void MainWindow::runExec() {
-    saveFile();
-    if(file_name != "Untitled.lvl") {
-        QString path = run_window->exec_path->text();
-        if(proc_run == false) {
-            proc = new QProcess(this);
-            QStringList args;
-            args << "-p" << (QDir::currentPath() + "/assets") << "-l" << file_name << "-g" << graphics_file << "-b" << run_window->exec_bg->text();
-            QStringList argsx;
-            QString coord_str;
-            QTextStream stream(&coord_str);
-            switch(run_window->exec_res->currentIndex()) {
-                case 0:
-                    argsx << "640" << "360";
-                break;
-                case 1:
-                    argsx << "1280" << "720";
-                break;
-                case 2:
-                    argsx << "1920" << "1080";
-                break;
-                case 3:
-                    argsx << "3840" << "2160";
-                    break;
-            } 
-
-
-           QString command_string;
-           QTextStream command(&command_string);
-            
-            command << path+"/scroller";
-            args << "-r" << argsx.at(0) + "x" + argsx.at(1);
-            for(int i = 0; i < args.length(); ++i) {
-                std::cout << args.at(i).toStdString() << " ";
-            }
-            connect(proc, SIGNAL(finished(int,QProcess::ExitStatus)),this,SLOT(procStopped(int, QProcess::ExitStatus)));
-            connect(proc, SIGNAL(readyReadStandardOutput()), this, SLOT(readStdout()));
-            proc->setWorkingDirectory(path+"/");
-            proc->start(path+"/scroller", args);
-            if(proc->waitForStarted()) {
-                run_exec->setText(tr("&Stop"));
-                debug_window->clear();
-                debug_window->Log(tr("editor: Command: ") + command_string + "\n");
-                debug_window->Log("editor: Started Level: " + file_name + "\n");
-                proc_run = true;
-            }
-            else {
-                run_exec->setText(tr("&Run"));
-                delete proc;
-                proc = nullptr;
-                QMessageBox msgbox;
-                msgbox.setText("Error on execution of map executable");
-                msgbox.setWindowTitle("Error loading map");
-                msgbox.setIcon(QMessageBox::Icon::Warning);
-                msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-                msgbox.exec();
-                debug_window->Log("editor: Could not open map executable file: " + path+"/test-game\n");
-            }
-        } else {
-            proc->terminate();
-            proc->waitForFinished();
-            proc_run = false;
-            delete proc;
-            proc = nullptr;
-            run_exec->setText(tr("&Run"));
-        }
-    } else {
-        QMessageBox msgbox;
-        msgbox.setText("You must create a map");
-        msgbox.setWindowTitle("Error loading map");
-        msgbox.setIcon(QMessageBox::Icon::Warning);
-        msgbox.setWindowIcon(QIcon(":/images/col1.bmp"));
-        msgbox.exec();
+    if (viewer.state() != QProcess::NotRunning) { stopViewer(); return; }
+    if (!preview.isValid()) {
+        QMessageBox::warning(this, tr("Cannot play"), tr("Could not create a temporary directory."));
+        return;
     }
-}
-
-// show gfx window
-void MainWindow::showGfx() {
-    gfx_window->show();
-}
-
-// load graphics file
-bool MainWindow::loadGfx(const QString &filename, const QString &dir, const QString &background) {
-
-    background_file = background;
-    run_window->exec_bg->setText(background_file);
-    game::GfxTable table;
-    game::GfxExtract extract;
-
-    if(extract.open(filename.toStdString())) {
-        if(extract.extract(table, dir.toStdString())) {
-            debug_window->Log("editor: Extracted to dir: " + dir + "\n");
-            // load graphics
-            if(!images.empty())
-                images.erase(images.begin(), images.end());
-
-            if(!col.empty()) 
-                col.erase(col.begin(), col.end());
-
-            if(!tiles.empty())
-                tiles.erase(tiles.begin(), tiles.end());
-
-            tool_window->tiles->clear();
-            tool_window->tile_objects->clear();
-
-            int index[2] = {0};
-
-            for(std::vector<game::GfxItem>::size_type i = 0; i < table.table.size(); ++i) {
-                QString text;
-                QTextStream stream(&text);
-                stream << dir << "/" << table.table[i].filename.c_str();
-                uint8_t s = table.table[i].solid;
-                switch(table.table[i].obj) {
-                    case 0: {
-                        QImage img(text);
-                        images.push_back(img);
-                        QString output;
-                        QTextStream out(&output);
-                        out << "editor: Loaded: " << text << " size: " << img.width() << "x" << img.height() << "\n";
-                        tiles.push_back(game::Tile{0, s, static_cast<uint8_t>(i)});
-                        tool_window->tiles->addItem(table.table[i].filename.c_str());
-                        QPixmap pix(text);
-                        QPixmap img_s = pix.scaled(16,16,Qt::IgnoreAspectRatio);
-                        tool_window->tiles->setItemData(index[0]++, img_s, Qt::DecorationRole);
-    
-                        debug_window->Log(output);
-                    }
-                    break;
-                    case 1: {
-                        QImage img(text);
-                        QImage img_t = img.convertToFormat(QImage::Format_ARGB32);
-                        for(int i = 0; i < img.width(); ++i) {
-                            for(int z = 0; z < img.height(); ++z) {
-                                if(img_t.pixel(i, z) == qRgb(255, 255, 255)) {
-                                    img_t.setPixel(i, z, qRgba(0, 0, 0, 0));
-                                }
-                            }
-                        }
-                        col.push_back(img_t);
-                        QString output;
-                        QTextStream out(&output);
-                        out << "editor: Loaded: " << text << " size: " << img.width() << "x" << img.height() << "\n";
-                        debug_window->Log(output);
-                        QPixmap pix(text);
-                        QPixmap img_s = pix.scaled(16,16,Qt::IgnoreAspectRatio);
-                        tool_window->tile_objects->addItem(table.table[i].filename.c_str());
-                        tool_window->tile_objects->setItemData(index[1]++, img_s, Qt::DecorationRole);
-                    }
-                    break;
-                }
-            }
-
-            QString txt;
-            QTextStream st(&txt);
-            st << "editor: Loaded: " << images.size() << " tiles\neditor: Loaded: " << col.size() << " objects\n";
-            debug_window->Log(txt);
-            graphics_file = filename;            
-            update();
-        }
-        else {
-            QMessageBox msgbox;
-            msgbox.setText("Error opening resource file");
-            msgbox.setWindowTitle("Error opening file");
-            msgbox.setIcon(QMessageBox::Icon::Warning);
-            msgbox.exec();
-            debug_window->Log("editor: Failed to extract resource file: " + filename + "\n");
-            return false;
-        }
-    } else {
-        QMessageBox msgbox;
-        msgbox.setText("Error opening resource file");
-        msgbox.setWindowTitle("Error opening file");
-        msgbox.setIcon(QMessageBox::Icon::Warning);
-        msgbox.exec();
-        debug_window->Log("editor: Failed to open resource file: " + filename + "\n");
-        return false;
+    QString path = preview.filePath("preview.lvl");
+    if (!writeMap(path, false)) return;
+    QDir dir(runDialog->exec_path->text());
+    QString program = dir.absoluteFilePath("scroller");
+#ifdef Q_OS_WIN
+    program += ".exe";
+#endif
+    viewer.setWorkingDirectory(dir.absolutePath());
+    debug_window->clear();
+    viewer.start(program, {"-p",dir.absoluteFilePath("assets"),"-l",path,"-g",graphicsFile,
+                           "-b",runDialog->exec_bg->text(),"-r",runDialog->exec_res->currentText()});
+    if (!viewer.waitForStarted(3000)) {
+        QMessageBox::warning(this, tr("Cannot start viewer"), program + "\n" + viewer.errorString());
+        return;
     }
-
-    return true;
-    
+    play->setText(tr("Stop"));
+    play->setIcon(style()->standardIcon(QStyle::SP_MediaStop));
+    statusBar()->showMessage(tr("Arrows to move, A to jump, S to shoot, Tab for map view, Esc to exit."));
 }
 
-// set a new gfx window
-void MainWindow::setNewGfx(const QString &filename) {
-    new_window->gfx_box->addItem(filename);
-    new_window->gfx_box->setCurrentIndex(new_window->gfx_box->count()-1);
+void MainWindow::showGfx() { graphicsDialog->open(); }
+
+void MainWindow::setNewGfx(const QString &path) {
+    createDialog->gfx_box->addItem(path);
+    createDialog->gfx_box->setCurrentIndex(createDialog->gfx_box->count()-1);
 }
 
-// show about window
-void MainWindow::showAbout() {
-    debug_window->Log("editor: written by Jared Bruni.\n");
-    about_window->show();
-}
-
-// open preferences
-void MainWindow::openPref() {
-    pref_window->show();
-}
-
-// set cursor pen size in 16x16 tiles
-void MainWindow::setPenSize(int px, int py) {
-    pen_x = px;
-    pen_y = py;
-    QString text;
-    QTextStream stream(&text);
-    stream << tr("editor: Set Pencil Size: ") << pen_x << ", " << pen_y << "\n";
-    debug_window->Log(text);
-}
-
-// show tool window
-void MainWindow::showTool() {
-    tool_window->show();
+void MainWindow::setPenSize(int width, int height) {
+    canvas->brush = {width,height};
+    statusBar()->showMessage(tr("Brush size %1 x %2").arg(width).arg(height), 4000);
 }

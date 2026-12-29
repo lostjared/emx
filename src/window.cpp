@@ -35,8 +35,11 @@ namespace game {
             release_images();
             release_joysticks();
             std::cout << "game: SDL2 Shutdown...\n";
-//            TTF_Quit();
-//            SDL_Quit();
+            SDL_FreeSurface(surface);
+            SDL_DestroyTexture(tex);
+            SDL_DestroyRenderer(ren);
+            SDL_DestroyWindow(window);
+            Window::quit();
          }
 
         // release the joysticks if initalized
@@ -103,6 +106,18 @@ namespace game {
             SDL_BlitSurface(surfaces.at(image), 0, surface, &rc);
         }
 
+        void fillRect(const Rect &rect, const Color &color) override {
+            SDL_Rect dst{rect.x, rect.y, rect.w, rect.h};
+            SDL_FillRect(surface, &dst, SDL_MapRGB(surface->format, color.r, color.g, color.b));
+        }
+
+        void drawTinted(Image image, int x, int y, const Color &tint) override {
+            SDL_Surface *sprite = surfaces.at(image);
+            SDL_SetSurfaceColorMod(sprite, tint.r, tint.g, tint.b);
+            drawAt(image, x, y);
+            SDL_SetSurfaceColorMod(sprite, 255, 255, 255);
+        }
+
         // draw at rect x,y,w,h
         void drawAtRect(Image image, int x, int y, int w, int h) override {
             SDL_Rect rc = { x, y, w, h };
@@ -118,7 +133,8 @@ namespace game {
         // print text with font
         void printText(Font font, int x, int y, const std::string &text, const Color &col) override {
             SDL_Color col_s = { col.r, col.g, col.b };
-            SDL_Surface *surf = TTF_RenderText_Solid(fonts.at(font), text.c_str(), col_s);
+            SDL_Surface *surf = TTF_RenderUTF8_Solid(fonts.at(font), text.c_str(), col_s);
+            if (!surf) return;
             SDL_Rect rc = { x, y, surf->w, surf->h };
             SDL_BlitSurface(surf, 0, surface, &rc);
             SDL_FreeSurface(surf);
@@ -156,7 +172,8 @@ namespace game {
                 exit(EXIT_FAILURE);
             }
             textures.push_back(t);
-            return textures.size()-1;
+            SDL_FreeSurface(surf);
+            return int(textures.size())-1;
        }
 
       // return Image size
@@ -187,7 +204,7 @@ namespace game {
                 exit(EXIT_FAILURE);
             }
             surfaces.push_back(surface);
-            int index = surfaces.size()-1;
+            int index = int(surfaces.size())-1;
             setImageColorKey(index, color);
             std::cout << "loaded image [" << text << "] at index: [" << index << "]\n";
             return index;
@@ -202,7 +219,7 @@ namespace game {
                 exit(EXIT_FAILURE);
             }
             surfaces.push_back(surface);
-            int index = surfaces.size()-1;
+            int index = int(surfaces.size())-1;
             setImageColorKey(index, c);
             std::cout << "loaded image at index: [" << index << "]\n";
             return index;
@@ -222,7 +239,7 @@ namespace game {
                 exit(EXIT_FAILURE);
             }
             fonts.push_back(font);
-            int index = fonts.size()-1;
+            int index = int(fonts.size())-1;
             std::cout << "loaded font [" << text << "] at index: [" << index << "]\n";
             return index;
         }
@@ -246,19 +263,20 @@ namespace game {
                 return false;
             }
             ren = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+            if (!ren) ren = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
             if(!ren) {
                 std::cerr << "Error creating Renderer: " << SDL_GetError() << "\n";
                 return false;
             }
 
-            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 1280-16, 720-16);
+            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 1280, 720);
 
             if(!tex) {
                 std::cerr << "Could not create texture: " << SDL_GetError() << "\n";
                 return false;
             }
 
-            surface = SDL_CreateRGBSurfaceFrom(NULL, 1280-16, 720-16, 32, w*4, 0x00FF0000, 0x0000FF00,0x000000FF,0xFF000000);
+            surface = SDL_CreateRGBSurfaceFrom(NULL, 1280, 720, 32, 1280*4, 0x00FF0000, 0x0000FF00,0x000000FF,0xFF000000);
 
             if(!surface) {
                 std::cerr << "Could not create main surface: " << SDL_GetError() << "\n";
@@ -365,7 +383,7 @@ namespace game {
                 case SDL_KEYDOWN:
                     if(e.key.keysym.sym == SDLK_ESCAPE)
                         active = false;
-                    current_object->keydown(e.key.keysym.sym);
+                    if (!e.key.repeat) current_object->keydown(char(e.key.keysym.sym));
                 break;
                 case SDL_KEYUP:
                     current_object->keyup(e.key.keysym.sym);
@@ -391,15 +409,20 @@ namespace game {
         #else
         emscripten_set_main_loop(eventProc, 0, 1);
         #endif
-        current_object->release(&render_object);
+        releaseObject();
 
         return EXIT_SUCCESS;
+    }
+
+    void Window::releaseObject() {
+        current_object->release(&render_object);
+        current_object = nullptr;
     }
 
     void Window::quit() {
 	    if(TTF_WasInit())
 		    TTF_Quit();
-	    if(SDL_WasInit(SDL_INIT_VIDEO || SDL_INIT_JOYSTICK))
+	    if(SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK))
 		    SDL_Quit();
     }
 }

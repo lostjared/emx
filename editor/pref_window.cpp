@@ -4,7 +4,8 @@
 
 // preferences window constructor - (init)
 PrefWindow::PrefWindow(QWidget *parent) : QDialog(parent) {
-    setFixedSize(320, 240);
+    setWindowTitle(tr("Brush size in tiles"));
+    setFixedSize(270, 125);
     QLabel *lbl_txt = new QLabel(tr("Pencil width: "), this);
     lbl_txt->setGeometry(10, 10, 100, 25);
     pref_pen_w = new QSpinBox(this);
@@ -16,11 +17,11 @@ PrefWindow::PrefWindow(QWidget *parent) : QDialog(parent) {
     lbl_h->setGeometry(10, 40, 100, 25);
     pref_pen_h = new QSpinBox(this);
     pref_pen_h->setValue(1);
-    pref_pen_w->setMinimum(1);
+    pref_pen_h->setMinimum(1);
     pref_pen_h->setMaximum(720);
     pref_pen_h->setGeometry(110, 40, 100, 25);
     pref_save = new QPushButton(tr("Save"), this);
-    pref_save->setGeometry(320-70, 240-35, 60, 25);
+    pref_save->setGeometry(270-70, 125-35, 60, 25);
     connect(pref_save, SIGNAL(clicked()), this, SLOT(saveDetails()));
 }
 // set main window parent

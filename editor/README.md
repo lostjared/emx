@@ -1,3 +1,3 @@
-TODO:
+# EMX editor
 
-	Going to create a simple editor
+See the [project guide](../README.md) for drawing tools, shortcuts, playtesting and build instructions.

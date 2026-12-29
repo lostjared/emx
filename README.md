@@ -1,12 +1,54 @@
-# Editor and 2D Scroller game
+# EMX editor and map viewer
 
-![image](https://github.com/user-attachments/assets/1894bf6e-e1a8-485c-908e-d27878335a04)
+Open `emx-editor.exe` to start with an untitled copy of Training Grounds. Press **F5** to try it, or use **File > New** for a blank map. Run `scroller.exe` to play Training Grounds directly. You can also drop a level file onto the viewer executable in Windows Explorer.
 
-Features:
-* Custom File Format (Binary or Text)
-* 4 way scrolling
-* Graphics Packages (Customize Graphics)
-* Editor in Qt6, Game Runtime in SDL2
+Keep the executables, DLLs, `platforms` and `assets` together. The Windows build uses Qt 6 Widgets for the editor and SDL2 with SDL2_ttf for the viewer.
 
-Very early in the process of Development.
+## Drawing a level
 
+A screen is 80 by 45 tiles. Each tile is 16 pixels square. Keep the two-by-four area marked **Start** clear and put a platform below it. The first swatch clears terrain. A red marker is a hazard. Put a green flag in the player's path to finish the level.
+
+| Key or gesture | Action |
+| --- | --- |
+| B / E | Paint / erase terrain. Ctrl+B changes the brush dimensions. |
+| L / R / X | Drag a line, rectangle outline or filled box. Esc cancels a drag. |
+| F | Fill matching terrain connected horizontally or vertically. |
+| I or middle-click | Sample terrain and return to the pencil. |
+| O / N | Place the selected object / enemy at its upper-left tile. |
+| Right-click | Place an object with the pencil. Remove a sprite with Eraser, Object or Enemy. |
+| G | Toggle the grid. |
+| Ctrl+arrows | Pan one tile. Click or drag in the overview to jump across the map. |
+| Ctrl+Z / Ctrl+Y | Undo / redo a gesture. The editor keeps 100 undo steps. |
+| Ctrl+S / Ctrl+Shift+S | Save / Save As. Choose binary .lvl or text .txt. |
+| Ctrl+E | Export a copy without changing the active file. |
+| F5 or Ctrl+R | Start or stop a playtest using a temporary copy of current edits. |
+| Ctrl+Shift+R | Set the viewer folder, playtest background and resolution. |
+
+Terrain edits preserve sprites. One object or enemy can be placed at each anchor. A Walker turns at a ledge. A Glider flies horizontally up to ten tiles each way. A Sentry moves vertically up to five tiles each way. A Hopper jumps forward after landing. The variants use tinted versions of the bundled enemy animation.
+
+Maps store tile and sprite IDs. If using custom art, select the matching graphics package and bitmap again when opening the map. Use **Edit > Graphics packages** to build a package. Reserve the first tile for empty space. Maps may contain up to 4,194,304 tiles.
+
+## Viewer controls
+
+Move with the left and right arrows, jump with **A**, and shoot with **S** while standing. **Tab** pauses play and lets you pan with all four arrows. Tab again restores your position. **R** restarts and **Esc** exits. Reaching a finish flag shows your score and lets you replay.
+
+The viewer accepts a map path on its own or named arguments. Individual options are optional.
+
+```powershell
+.\scroller.exe -l assets/levels/brick.lvl -g assets/img/level.gfx -b assets/img/backgrounds/bg2.bmp -r 1280x720
+.\lvl-convert.exe -i assets/levels/training.lvl -o example.txt -t
+.\lvl-convert.exe -i example.txt -o example.lvl -b
+.\gfx-cmp.exe -l -i assets/img/level.gfx
+```
+
+## Build and test
+
+Use CMake 3.20+, a C++20 compiler, Qt Widgets, SDL2 and SDL2_ttf. Qt Test enables the editor workflow tests. For example, in an x64 Visual Studio developer shell with Ninja and the vcpkg packages `qtbase`, `sdl2` and `sdl2-ttf` installed, run the following commands. Adjust the toolchain path for your machine.
+
+```powershell
+cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build/release
+ctest --test-dir build/release --output-on-failure
+```
+
+The build copies assets beside the executables. Keep personal maps outside the build tree so rebuilding cannot replace them with bundled examples. CTest uses the Qt offscreen platform and SDL dummy driver to check application startup, editing, save and reload, enemy movement, and rendering of all included maps.

@@ -52,29 +52,20 @@ namespace game {
    
 
     Enemy::Enemy(int xx, int yy, int t) {
-        x = xx;
-        y = yy;
         type = t;
         start_x = xx;
         start_y = yy;
-        active = true;
-        draw_x = start_x*16;
-        draw_y = start_y*16;
-        dir = Direction::LEFT;
-        cur_ani = 0;
         otype = 1;
-        active = true;
+        reset();
     }
 
     void Enemy::reset() {
         x = start_x;
         y = start_y;
         active = true;
-        draw_x = start_x*16;
-        draw_y = start_y*16;
+        die = false;
+        rise = cooldown = cur_ani = 0;
         dir = Direction::LEFT;
-        cur_ani = 0;
-        active = true;
     }
 
     void Enemy::setImages(const std::vector<Image> &l, const std::vector<Image> &r) {
@@ -93,56 +84,63 @@ namespace game {
     }
 
     void Enemy::draw(RenderObject *ro, int x, int y) {
-        if(active == true) {           
-            if(dir == Direction::LEFT) {
-                ro->drawAt(g_img_l[cur_ani], x, y);
-            } else {
-                ro->drawAt(g_img_r[cur_ani], x, y);
-            }         
-        }
+        const auto &frames = dir == Direction::LEFT ? g_img_l : g_img_r;
+        if (active && size_t(cur_ani) < frames.size())
+            ro->drawTinted(frames[cur_ani], x, y, enemyTint(type));
     }
-    
-    void Enemy::release() {
 
-    }
+    void Enemy::release() {}
 
     void Enemy::logic(Level *level) {
-
-        if(die == true) {
-            cur_ani++;
-            if(cur_ani >= 10) {
-                die = false;
-                active = false;
-                cur_ani = 0;
-            }
+        if (!active) return;
+        if (die) {
+            if (++cur_ani >= 10) active = false;
             return;
         }
 
-        if(level->checkRect(Rect(x, y+1, 1, 3))) {
-            y++;
-            return;
-        }
-        if(dir == Direction::LEFT) {
-           if(level->checkType(Point{x-1, y+3}, 0) && level->checkType(Point{x-1, y+4}, 1)) {
-                x--;
-                cur_ani++;
-                if(cur_ani >= 5)
-                    cur_ani = 0;
-           } else {
-                dir = Direction::RIGHT;
-                cur_ani = 0;
-           }
-        } else {
-            if(level->checkType(Point{x+1, y+3}, 0) && level->checkType(Point{x+1, y+4}, 1)) {
-                x++;
-                cur_ani++;
-                if(cur_ani >= 5)
-                    cur_ani = 0;
-
+        // Sprites cover two columns and four rows. checkRect uses inclusive extents.
+        const int step = dir == Direction::LEFT ? -1 : 1;
+        auto turn = [&] { dir = step < 0 ? Direction::RIGHT : Direction::LEFT; };
+        cur_ani = (cur_ani + 1) % 5;
+        if (type == Glider || type == Sentry) {
+            const bool horizontal = type == Glider;
+            int nx = x + (horizontal ? step : 0);
+            int ny = y + (horizontal ? 0 : step);
+            if (std::abs(nx - start_x) > 10 || std::abs(ny - start_y) > 5 ||
+                !level->checkRect({nx, ny, 1, 3})) {
+                turn();
             } else {
-                dir = Direction::LEFT;
-                cur_ani = 0;
+                x = nx;
+                y = ny;
             }
+            return;
+        }
+
+        if (type == Hopper) {
+            if (!rise && !level->checkRect({x, y + 1, 1, 3})) {
+                if (++cooldown < 12) return;
+                cooldown = 0;
+                rise = 5;
+            }
+            if (rise && level->checkRect({x, y - 1, 1, 3})) {
+                --rise;
+                --y;
+            } else {
+                rise = 0;
+                if (level->checkRect({x, y + 1, 1, 3})) ++y;
+            }
+            if (level->checkRect({x + step, y, 1, 3})) x += step;
+            else turn();
+            return;
+        }
+
+        if (level->checkRect({x, y + 1, 1, 3})) {
+            ++y;
+        } else if (level->checkRect({x + step, y, 1, 3}) &&
+                   level->checkType({x + (step < 0 ? -1 : 2), y + 4}, 1)) {
+            x += step;
+        } else {
+            turn();
         }
     }
 
@@ -167,7 +165,8 @@ namespace game {
         draw_y = y*16;
         jumping = false;
         jump_index = 0;
-        grounded = false;
+        jump_height[0] = jump_height[1] = 0;
+        shot = falling = moving_ = grounded = false;
     }
     
     void Hero::draw(RenderObject *ro, int pos_x, int pos_y) {

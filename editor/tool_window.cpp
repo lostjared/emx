@@ -1,82 +1,76 @@
-#include"tool_window.hpp"
-#include<QLabel>
+#include "tool_window.hpp"
+#include <QVBoxLayout>
+#include <QFormLayout>
 
-// tool window - constructor (init)
-ToolWindow::ToolWindow(QWidget *parent) : QDialog(parent) {
-    setFixedSize(150, 480);
-    setWindowTitle(tr("Toolbox"));
-    setWindowFlag(Qt::Tool);
-    
-    QLabel *lbl_tile = new QLabel(tr("Tiles: "), this);
-    lbl_tile->setGeometry(20, 65, 75, 20);
-    tiles = new QComboBox(this);
-    tiles->setGeometry(10, 90, 120, 25);
-    /*
-    const char *fileNames[] = {  "black.bmp", "bluebrick.bmp", "bluesky.bmp", "brick.bmp", "eblock.bmp", "red_brick.bmp", "sand1.bmp", "sand2.bmp", "snow.bmp", "stone.bmp", "stone2.bmp", "stone3.bmp", "stone4.bmp", "grass.bmp", 0 };
-    for(uint8_t i = 0; fileNames[i] != 0; ++i) {
-        QString fn;
-        QTextStream stream(&fn);
-        stream << ":/images/" << fileNames[i];
-        QPixmap pix(fn);
-        tiles->addItem(fileNames[i]);
-        tiles->setItemData(i,pix,Qt::DecorationRole);
-    }
-    tiles->setCurrentIndex(1);*/
-    QLabel *lbl_tool = new QLabel(tr("Tool: "), this);
-    lbl_tool->setGeometry(20, 10, 75, 20);
-    tool = new QComboBox(this);
-    tool->setGeometry(10, 30, 120, 25);
-    tool->addItem("Pencil");
-    tool->addItem("Eraser");
-    tool->addItem("Fill");
-    tool->addItem("Character");
-    tool->setCurrentIndex(0);
-    tool->setItemData(0, QPixmap(":/images/pencil.png"), Qt::DecorationRole);
-    tool->setItemData(1, QPixmap(":/images/eraser.png"), Qt::DecorationRole);
-    tool->setItemData(2, QPixmap(":/images/bucket.png"), Qt::DecorationRole);
-    tool->setItemData(3, QPixmap(":/images/char.png"), Qt::DecorationRole);
-
-    QLabel *cam_img = new QLabel(this);
-    cam_img->setPixmap(QPixmap(":/images/camera.png"));
-    cam_img->setGeometry(5,220, 32, 32);
-    QLabel *cam_img2 = new QLabel(this);
-    cam_img2->setPixmap(QPixmap(":/images/camera.png"));
-    cam_img2->setGeometry(5, 280, 32, 32);
-
-    lbl_x = new QLabel(tr("Camera X: "), this);
-    lbl_x->setGeometry(40, 230, 125, 20);
-
-    camera_x = new QScrollBar(Qt::Orientation::Horizontal, this);
-    camera_x->setGeometry(10, 250, 120, 25);
-    camera_x->setMinimum(0);
-    camera_x->setMaximum(1280);
-
-    lbl_y = new QLabel(tr("Camera Y: "), this);
-    lbl_y->setGeometry(40, 290, 125, 20);
-
-    camera_y = new QScrollBar(Qt::Orientation::Horizontal, this);
-    camera_y->setGeometry(10, 310, 120, 25);
-    camera_y->setMinimum(0);
-    camera_y->setMaximum(720);
-
-    camera_x->setSliderPosition(0);
-    camera_y->setSliderPosition(0);
-
-    QLabel *lbl_obj = new QLabel(tr("Objects"), this);
-    lbl_obj->setGeometry(20, 120, 75, 20);
-
-    tile_objects = new QComboBox(this);
-    tile_objects->setGeometry(10, 145, 120, 25);
-
-    hover_object = new QCheckBox(tr("Object Cursor"), this);
-    hover_object->setGeometry(20, 180, 125, 20);
-
-    QLabel *lbl_e = new QLabel(tr("Chars"), this);
-    lbl_e->setGeometry(20, 340, 75, 25);
-
-    char_objects = new QComboBox(this);
-    char_objects->setGeometry(10, 340+25, 120, 25);
-
-    char_objects->addItem(tr("Enemy #1"));
-
+ToolWindow::ToolWindow(QWidget *parent) : QWidget(parent) {
+    setMinimumWidth(224);
+    auto layout = new QVBoxLayout(this);
+    layout->setSpacing(9);
+    tool = new QComboBox;
+    tool->addItems({"Pencil    B", "Eraser    E", "Flood fill    F", "Line    L",
+                    "Rectangle    R", "Filled box    X", "Pick tile    I", "Object    O", "Enemy    N"});
+    layout->addWidget(tool);
+    hint = new QLabel;
+    hint->setWordWrap(true);
+    hint->setMinimumHeight(fontMetrics().height() * 3);
+    layout->addWidget(hint);
+    layout->addWidget(new QLabel(tr("Terrain")));
+    tiles = new QListWidget;
+    tiles->setViewMode(QListView::IconMode);
+    tiles->setMovement(QListView::Static);
+    tiles->setResizeMode(QListView::Adjust);
+    tiles->setIconSize({32, 32});
+    tiles->setGridSize({46, 46});
+    tiles->setMinimumHeight(100);
+    tiles->setStyleSheet("QListWidget::item:selected { background:#277bb5; border:2px solid #69d4fb; }");
+    layout->addWidget(tiles, 1);
+    tileName = new QLabel;
+    tileName->setWordWrap(true);
+    layout->addWidget(tileName);
+    overview = new QWidget;
+    overview->setMinimumHeight(64);
+    overview->setMaximumHeight(115);
+    auto overviewLayout = new QVBoxLayout(overview);
+    overviewLayout->setContentsMargins(0,0,0,0);
+    layout->addWidget(overview,1);
+    objects = new QComboBox;
+    enemies = new QComboBox;
+    objects->setIconSize({26, 26});
+    enemies->setIconSize({20, 40});
+    zoom = new QComboBox;
+    zoom->addItems({"50%", "75%", "100%", "150%", "200%", "300%"});
+    zoom->setCurrentIndex(2);
+    auto rows = new QFormLayout;
+    rows->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    rows->addRow(tr("Object"), objects);
+    rows->addRow(tr("Enemy"), enemies);
+    rows->addRow(tr("Zoom"), zoom);
+    layout->addLayout(rows);
+    grid = new QCheckBox(tr("Tile grid    G"));
+    layout->addWidget(grid);
+    connect(tiles, &QListWidget::currentRowChanged, this, [this](int index) {
+        tileName->setText(index < 0 ? QString() : tiles->item(index)->toolTip());
+    });
+    connect(tiles, &QListWidget::itemClicked, this, [this] {
+        if (mode() == Enemy || mode() == Object || mode() == Picker || mode() == Eraser)
+            tool->setCurrentIndex(Pencil);
+    });
+    connect(objects, qOverload<int>(&QComboBox::activated), this, [this] { tool->setCurrentIndex(Object); });
+    connect(enemies, qOverload<int>(&QComboBox::activated), this, [this] { tool->setCurrentIndex(Enemy); });
+    auto describe = [this] {
+        static const char *tips[] = {
+            "Drag to draw. Right-click places an object. Middle-click samples a tile.",
+            "Drag to erase terrain. Right-click a sprite to remove it.",
+            "Click to fill connected terrain. Objects and enemies stay put.",
+            "Drag between endpoints. Press Esc to cancel.",
+            "Drag to outline a rectangle. Press Esc to cancel.",
+            "Drag to fill a rectangle. Press Esc to cancel.",
+            "Click a tile to sample it and switch to the pencil.",
+            "Click to place an object. Right-click to remove a sprite.",
+            "Click to place an enemy. Right-click to remove a sprite."
+        };
+        hint->setText(tr(tips[mode()]));
+    };
+    connect(tool, qOverload<int>(&QComboBox::currentIndexChanged), this, describe);
+    describe();
 }

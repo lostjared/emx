@@ -119,17 +119,19 @@ namespace game {
                 return false;
             }
             in_file.seekg(0, std::ios::end);
-            uint32_t len = in_file.tellg();
+            const auto size = in_file.tellg();
+            if (size <= 0 || size > 64 * 1024 * 1024) return false;
+            uint32_t len = static_cast<uint32_t>(size);
             file.write(reinterpret_cast<char*>(&len), sizeof(uint32_t));
-            in_file.seekg(std::ios::beg);
+            in_file.seekg(0, std::ios::beg);
             while(!in_file.eof()) {
                 char buf[1024];
                 in_file.read(reinterpret_cast<char*>(buf), sizeof(buf));
                 file.write(reinterpret_cast<char*>(buf), in_file.gcount());                
             }
-            in_file.close(); 
+            if (in_file.bad() || !file) return false;
         }
-        return true;
+        return bool(file.flush());
     }
 
     // close files     
@@ -144,90 +146,26 @@ namespace game {
         file.write(reinterpret_cast<const char*>(item.c_str()), len);
     }
 
-    // open file to extract
     bool GfxExtract::open(const std::string &filename) {
-        file.open(filename, std::ios::in | std::ios::binary);
-        if(!file.is_open())
-            return false;
-        uint32_t magic = 0;
-        file.read(reinterpret_cast<char*>(&magic), sizeof(magic));
-        if(magic != 0x421) {
-            file.close();
-            return false;
-        }
-        return true;
+        return data.open(filename);
     }
 
-    // extract to location    
     bool GfxExtract::extract(GfxTable &table, const std::string &directory) {
-
-        if(!file.is_open())
-            return false;
-
-        while(!file.eof()) {
-            uint32_t len;
-            file.read(reinterpret_cast<char*>(&len), sizeof(len));
-            if(file) {
-                char *tmp = new char [len+1];
-                file.read(reinterpret_cast<char*>(tmp), len);
-                tmp[len] = 0;
-                std::string filename;
-                filename = tmp;
-                delete [] tmp;
-                std::string path;
-                path = directory + "/";
-                path += filename;
-                uint32_t index = 0, solid = 0, obj = 0, length = 0;
-                file.read(reinterpret_cast<char*>(&index), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&solid), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&obj), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&length), sizeof(uint32_t));
-                std::cout << "reading file: " << filename  << " of size: " << length << " index: " << index << " solid: " << solid << " obj: " << obj << "\n";
-                table.addItem(index, solid, obj, filename);
-                char *buffer = new char [ length + 1 ];
-                file.read(buffer, length);
-                std::fstream fout;
-                fout.open(path, std::ios::out | std::ios::binary);
-                if(!fout.is_open()) {
-                    std::cerr << "Error extracting could not open file: " << path << "\n";
-                    return false;
-                }
-                fout.write(buffer, length);
-                fout.close();
-                std::cout << "wrote: " << path << "\n";
-                delete [] buffer;
-            }
-        } 
-        file.close();
-        return true;
+        return data.read([&](const GfxItem &item, char *bytes, int size) {
+            const auto &name = item.filename;
+            if (name == "." || name == ".." || name.find_first_of("/\\:") != std::string::npos ||
+                name.find('\0') != std::string::npos) return false;
+            std::ofstream output(directory + "/" + name, std::ios::binary);
+            if (!output.write(bytes, size).flush()) return false;
+            table.addItem(item);
+            return true;
+        });
     }
-    // list to gfx table
+
     bool GfxExtract::list(GfxTable &table) {
-
-        if(!file.is_open())
-            return false;
-
-        while(!file.eof()) {
-            uint32_t len;
-            file.read(reinterpret_cast<char*>(&len), sizeof(len));
-            if(file) {
-                char *tmp = new char [len+1];
-                file.read(reinterpret_cast<char*>(tmp), len);
-                tmp[len] = 0;
-                std::string filename;
-                filename = tmp;
-                delete [] tmp;
-                uint32_t index = 0, solid = 0, obj = 0, length = 0;
-                file.read(reinterpret_cast<char*>(&index), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&solid), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&obj), sizeof(uint32_t));
-                file.read(reinterpret_cast<char*>(&length), sizeof(uint32_t));
-                table.addItem(index, solid, obj, filename);
-                file.seekg(length, std::ios::cur);
-            }
-        } 
-        file.close();
-        return true;
+        return data.read([&](const GfxItem &item, char *, int) {
+            table.addItem(item.index, item.solid, item.obj, item.filename);
+            return true;
+        });
     }
 }
-

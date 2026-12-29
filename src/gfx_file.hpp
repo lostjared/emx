@@ -8,16 +8,10 @@
 #include<sstream>
 #include<cstdint>
 #include<vector>
+#include "gfx_data.hpp"
 
 namespace game {
 
-
-    struct GfxItem {
-        uint32_t index;
-        uint32_t solid;
-        uint32_t obj;
-        std::string filename;
-    };
 
     class GfxTable {
     public:
@@ -45,7 +39,7 @@ namespace game {
         bool extract(GfxTable &table, const std::string &directory);
         bool list(GfxTable &table);
     protected:
-        std::fstream file;
+        GfxData data;
     };
 }
 

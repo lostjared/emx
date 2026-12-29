@@ -109,6 +109,7 @@ void GfxWindow::addFile() {
 void GfxWindow::rmvFile() {
 
     int index = image_list->currentRow();
+    if (index < 0) return;
 
     switch(image_type->currentIndex()) {
         case 0:
@@ -192,6 +193,7 @@ void GfxWindow::loadGfxFile() {
                 if(extract.extract(table, edir.toStdString())) {
                     tile_list.clear();
                     object_list.clear();
+                    other_list.clear();
                     for(std::vector<game::GfxItem>::size_type i = 0; i < table.table.size(); i++) {
                         QString text;
                         QTextStream stream(&text);

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.20)
 
 project(emx LANGUAGES CXX)
 
@@ -10,7 +10,11 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-add_compile_options(-O2 -Wall -pedantic)
+if(MSVC)
+    add_compile_options(/W3 /utf-8)
+else()
+    add_compile_options(-Wall -pedantic)
+endif()
 
 set(EMX_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set(SOURCES
@@ -46,14 +50,18 @@ find_package(SDL2 REQUIRED)
 find_package(SDL2_ttf REQUIRED)
 
 add_library(emxStatic STATIC ${SOURCES})
-set_target_properties(emxStatic PROPERTIES OUTPUT_NAME "emx")
+if(WIN32)
+    set_target_properties(emxStatic PROPERTIES OUTPUT_NAME "emx_static")
+else()
+    set_target_properties(emxStatic PROPERTIES OUTPUT_NAME "emx")
+endif()
 target_include_directories(emxStatic PUBLIC ${EMX_SOURCE_DIR})
-target_link_libraries(emxStatic PRIVATE ${SDL2_LIBRARIES} SDL2_ttf::SDL2_ttf)
+target_link_libraries(emxStatic PRIVATE SDL2::SDL2 SDL2_ttf::SDL2_ttf)
 
 add_library(emxShared SHARED ${SOURCES})
-set_target_properties(emxShared PROPERTIES OUTPUT_NAME "emx")
+set_target_properties(emxShared PROPERTIES OUTPUT_NAME "emx" WINDOWS_EXPORT_ALL_SYMBOLS ON)
 target_include_directories(emxShared PUBLIC ${EMX_SOURCE_DIR})
-target_link_libraries(emxShared PRIVATE ${SDL2_LIBRARIES} SDL2_ttf::SDL2_ttf)
+target_link_libraries(emxShared PRIVATE SDL2::SDL2 SDL2_ttf::SDL2_ttf)
 
 install(FILES ${HEADERS} DESTINATION include/emx)
 install(TARGETS emxStatic emxShared
@@ -77,26 +85,26 @@ configure_file(
     @ONLY
 )
 
-add_custom_target(uninstallddd
+add_custom_target(uninstall
     COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake
 )
 
 set(SCROLLER_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/scroller/main.cpp)
 
 add_executable(gfx-cmp ${CMAKE_CURRENT_SOURCE_DIR}/gfx/gfx_main.cpp)
-target_link_libraries(gfx-cmp PRIVATE ${SDL2_LIBRARIES} emxShared)
+target_link_libraries(gfx-cmp PRIVATE SDL2::SDL2 emxShared)
 install(TARGETS gfx-cmp RUNTIME DESTINATION bin)
 
 add_executable(lvl-convert ${CMAKE_CURRENT_SOURCE_DIR}/convert/main.cpp)
-target_link_libraries(lvl-convert PRIVATE ${SDL2_LIBRARIES} emxShared)
+target_link_libraries(lvl-convert PRIVATE SDL2::SDL2 emxShared)
 install(TARGETS lvl-convert RUNTIME DESTINATION bin)
 
 add_executable(scroller ${SCROLLER_SOURCE})
 target_include_directories(scroller PRIVATE ${EMX_SOURCE_DIR})
-target_link_libraries(scroller PRIVATE ${SDL2_LIBRARIES} emxShared)
+target_link_libraries(scroller PRIVATE SDL2::SDL2 emxShared)
 
 set(SCROLLER_ASSET_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/scroller/assets)
-set(SCROLLER_ASSET_DEST ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets)
+set(SCROLLER_ASSET_DEST "$<TARGET_FILE_DIR:scroller>/assets")
 add_custom_target(scroller_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${SCROLLER_ASSET_SOURCE}
@@ -104,6 +112,14 @@ add_custom_target(scroller_assets ALL
     COMMENT "Copying scroller assets to the build directory"
 )
 add_dependencies(scroller scroller_assets)
+
+include(CTest)
+if(BUILD_TESTING)
+    foreach(map level1 level2 brick training)
+        add_test(NAME viewer-${map} COMMAND scroller -t -l "$<TARGET_FILE_DIR:scroller>/assets/levels/${map}.lvl")
+        set_tests_properties(viewer-${map} PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+    endforeach()
+endif()
 
 add_subdirectory(editor)
 
