@@ -41,7 +41,7 @@ Maps store tile and sprite IDs. If using custom art, select the matching graphic
 
 ## Viewer controls
 
-Move with the left and right arrows, jump with **A**, and shoot with **S** while standing. **Tab** pauses play and lets you pan with all four arrows. Tab again restores your position. **R** restarts and **Esc** exits. Reaching a finish flag shows your score and lets you replay.
+Move with the left and right arrows, jump with **A**, and hold **S** to fire up to eight shots per second while standing or walking. Firing pauses in the air and resumes on landing if you keep holding **S**. **Tab** pauses play and lets you pan with all four arrows. Tab again restores your position. **R** restarts and **Esc** exits. Reaching a finish flag shows your score and lets you replay.
 
 The viewer accepts a map path on its own or named arguments. Individual options are optional.
 

@@ -204,30 +204,80 @@ namespace game {
         }
     }
 
-    // process particles on screen
+    bool GameLevel::bulletHit(int x, int y) {
+        // A bullet fits in one tile. Out-of-bounds positions also stop it.
+        if (!level.checkRect({x, y, 0, 0})) return true;
+        for (auto *obj : objects) {
+            if (obj->otype != 1 || !static_cast<Enemy*>(obj)->dangerous()) continue;
+            if (PointInRect({x, y}, {obj->x, obj->y, 1, 3})) {
+                obj->death();
+                return true;
+            }
+        }
+        return false;
+    }
+
     void GameLevel::procParticles() {
-        for(auto i = emiter.particles.begin(); i != emiter.particles.end(); ++i) {
-            if(i->dir == 0) {
-                if(i->x > 0) i->x--;
-                if(level.checkRect(Rect(i->x, i->y, 1, 1)) == false) {
-                    emiter.particles.erase(i);
-                    return;
+        for (auto it = emiter.particles.begin(); it != emiter.particles.end();) {
+            it->x += it->dir == 0 ? -1 : 1;
+            if (bulletHit(it->x, it->y)) it = emiter.particles.erase(it);
+            else ++it;
+        }
+    }
+
+    bool GameLevel::hasFooting() {
+        const int feet = hY() + 4;
+        return feet == level.height || level.checkType({hX(), feet}, 1) ||
+               level.checkType({hX() + 1, feet}, 1);
+    }
+
+    void GameLevel::updateHero(unsigned int tick, bool moveTick, int direction, bool jump, bool fire) {
+        if (moveTick) {
+            if (jump && hasFooting()) hero.jump();
+
+            const int x = hX(), y = hY();
+            if (direction == 0) {
+                hero.restore();
+            } else {
+                const int front = direction > 0 ? x + 2 : x - 1;
+                const bool blocked = !level.checkRect({x + direction, y, 1, 3}) ||
+                                     (hero.falling && level.checkTileSolid(front, y + 4));
+                if (blocked) {
+                    hero.restore();
+                } else if (direction > 0) {
+                    bool scroll = hero.x > HALF_MAP_W && cam.getX() < level.width * 16 - WINDOW_SIZE_WIDTH;
+                    hero.moveRight(scroll);
+                } else {
+                    bool scroll = hero.x <= HALF_MAP_W && cam.getX() > 0;
+                    hero.moveLeft(scroll);
                 }
             }
-            else{
-                if(i->x < level.width) i->x++;
-                if(level.checkRect(Rect(i->x, i->y, 1, 1)) == false) {
-                    emiter.particles.erase(i);
-                    return;
-                }
+            hero.update(&cam);
+
+            if (!hero.jumping && level.checkRect({hX(), hY() + 1, 1, 3})) {
+                bool scroll = hero.y >= HALF_MAP_H && cam.getY() < level.height * 16 - WINDOW_SIZE_HEIGHT;
+                hero.moveDown(scroll);
             }
-            for(std::vector<CObject *>::size_type o = 0; o < objects.size(); ++o) {
-                if(objects[o]->otype == 1 && static_cast<Enemy*>(objects[o])->dangerous() && PointInRect(Point(i->x, i->y), Rect(objects[o]->x, objects[o]->y, 1, 3))) {
-                    objects[o]->death();  
-                    emiter.particles.erase(i); 
-                    return;
-                } 
-            }
+            hero.updateDown(&level, &cam);
+        }
+
+        if (level.checkRectForType({hX(), hY(), 1, 3}, 2)) {
+            resetLevel();
+            return;
+        }
+        if (level.checkRectForType({hX(), hY(), 1, 3}, 3)) {
+            nextLevel();
+            return;
+        }
+
+        // Recheck after movement, including the first frame after spawning,
+        // stepping off a ledge, or landing. Jump takes priority over fire.
+        hero.falling = !hero.jumping && !hasFooting();
+        if (hero.jumping || hero.falling) hero.cur_frame = 4;
+        if (fire && !jump && hero.tryFire(tick)) {
+            const bool right = hero.dir == Direction::RIGHT;
+            const int x = hX() + (right ? 2 : -1), y = hY() + 2;
+            if (!bulletHit(x, y)) emiter.addParticle(x, y, 0, right ? 1 : 0);
         }
     }
 
@@ -323,144 +373,21 @@ namespace game {
         amt_object += timeout;
         prev_tick = tick;
 
-        if(amt > 20) {
+        const bool moveTick = amt > 20;
+        if (moveTick) {
             field.proc();
-        }
-
-        if(ro->keyDown(Key::KEY_A)) {
-            if(amt > 20) {
-                if(hero.falling == false) 
-                    hero.jump();
-            }
-        } else if(ro->keyDown(Key::KEY_S)) {
-            if(amt > 20) {
-                hero.fire();
-            }
-        }
-
-        if(amt > 20) {
-            // process the particles 
             procParticles();
+            amt = 0;
         }
 
-        if(amt_object > 40) {
-            // process game object's logic
-            for(std::vector<CObject *>::size_type i = 0; i < objects.size(); ++i) {
-                objects[i]->logic(&level);
-            }
+        if (amt_object > 40) {
+            for (auto *object : objects) object->logic(&level);
             amt_object = 0;
         }
 
-        // input and movement of hero object on screen
-        if(hero.shot == false) {
-           if(ro->keyDown(Key::KEY_RIGHT)) {
-                if(amt > 20) {
-                    int hx = hero.x+cam.getCamX();
-                    int hy = hero.y+cam.getCamY();
-                    bool solid = level.checkRect(Rect(hx+1, hy, 1, 3));
-
-                    if(solid) {     
-
-                        if(hero.falling == true && level.check({Point{hx+2, hy+4}, Point{hx+2, hy}, Point{hx+1, hy}})) {
-                        } else 
-                        if(hero.x <= HALF_MAP_W) {
-                            hero.moveRight(false);                
-                        } else {
-                            if(cam.getX() >= level.width * 16 - WINDOW_SIZE_WIDTH) {
-                                if(hero.draw_x < 1280-32) {
-                                    hero.moveRight(false);
-                                }
-                            } else {
-                                hero.moveRight(true);
-                                hero.draw_x = hero.x*16;
-                                hero.draw_y = hero.y*16;
-                            }
-                        }
-                    } else {
-                        if(hero.falling == false)
-                            hero.cur_frame = 0;
-                    }
-                }
-            } else if(ro->keyDown(Key::KEY_LEFT)) {
-                    if(amt > 20) {
-                        int hx = hero.x+cam.getCamX();
-                        int hy = hero.y+cam.getCamY();
-                        bool solid = level.checkRect(Rect(hx-1, hy, 1, 3));
-                        if(solid) {
-                            if(hero.falling == true && level.check({Point{hx-1, hy+4}, Point{hx-1, hy}})) {
-
-                            } else
-                            if((cam.getX() == 0 && hero.x > 0 && hero.x <= HALF_MAP_W) || hero.x > 40) {
-                                hero.moveLeft(false);
-                            }  
-                            else {
-                                hero.moveLeft(true);
-                                hero.draw_x = hero.x*16;
-                                hero.draw_y = hero.y*16;
-                            }
-                        } else {
-                            if(hero.falling == false)
-                                hero.cur_frame = 0;
-                        }
-                    }   
-            } else {
-                if(hero.grounded == false)
-                    hero.restore();
-            }
-
-            if(level.checkRectForType(Rect(hX(), hY(), 1, 3), 2)) {
-                resetLevel();
-            } else if(level.checkRectForType(Rect(hX(), hY(), 1, 3), 3)) {
-                nextLevel();
-            }
-
-            if(amt > 20) {
-                hero.update(&cam); 
-                int hx = hero.x+cam.getCamX();
-                int hy = hero.y+cam.getCamY();
-                bool directions[5];
-                directions[0] = level.checkRect(Rect(hx, hy+1, 1, 3));
-                directions[1] = level.checkRect(Rect(hx, hy+1, 2, 4));
-                if(directions[0]) {
-                        hero.falling = true;
-                        if(hero.y < HALF_MAP_H) {
-                            hero.moveDown(false);                
-                        } else {
-                            if(cam.getY() >= level.height * 16 - WINDOW_SIZE_HEIGHT) {
-                                if(hero.draw_y < 720-64) {
-                                    hero.moveDown(false);
-                                }
-                            } else
-                                hero.moveDown(true);
-                        }
-                } else {
-                    hero.falling = false;
-                    hero.jump_height[0] = hero.jump_height[1] = 0;
-                } 
-                amt = 0; 
-                hero.updateDown(&level, &cam);
-            }
-
-            if(hero.grounded == true || hero.falling == true)
-                hero.cur_frame = 4;
-
-            } else {
-                if(amt > 100) {
-                    hero.cur_frame ++;
-                    if(hero.cur_frame >= 8) {
-                        hero.shot = false;
-
-                    if(hero.dir == Direction::RIGHT)
-                        emiter.addParticle(hX()+2,hY()+2, 0, 1);
-                    else
-                        emiter.addParticle(hX()-1,hY()+2, 0, 0);
-
-                }
-                 amt = 0;
-            }
-        }
-        int xx = 0, yy = 0;
-        hero.draw(ro, xx, yy);
+        int direction = ro->keyDown(Key::KEY_RIGHT) ? 1 : ro->keyDown(Key::KEY_LEFT) ? -1 : 0;
+        updateHero(tick, moveTick, direction, ro->keyDown(Key::KEY_A), ro->keyDown(Key::KEY_S));
+        hero.draw(ro, 0, 0);
 
 // draw debug strings        
 #ifdef DEBUG_MODE

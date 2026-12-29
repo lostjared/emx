@@ -35,6 +35,9 @@ namespace game {
         #endif
 
     protected:    
+        void updateHero(unsigned int tick, bool moveTick, int direction, bool jump, bool fire);
+        bool bulletHit(int x, int y);
+        bool hasFooting();
         Level level;
         Camera cam, playCamera;
         bool inspecting = false;

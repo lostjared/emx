@@ -168,15 +168,19 @@ namespace game {
         jumping = false;
         jump_index = 0;
         jump_height[0] = jump_height[1] = 0;
-        shot = falling = moving_ = grounded = false;
+        lastShot.reset();
+        falling = moving_ = grounded = false;
     }
     
-    void Hero::draw(RenderObject *ro, int pos_x, int pos_y) {
-        if(dir == Direction::LEFT)
-            ro->drawAt(left[cur_frame], draw_x, draw_y);
-        else if(dir == Direction::RIGHT)
-            ro->drawAt(right[cur_frame],draw_x, draw_y);
-
+    void Hero::draw(RenderObject *ro, int, int) {
+        // The firing pose is visual only. Movement and gravity keep updating.
+        int frame = cur_frame;
+        if (lastShot && !jumping && !falling) {
+            const unsigned int elapsed = ro->getTicks() - *lastShot;
+            if (elapsed < 100) frame = 5 + int(elapsed / 25);
+        }
+        const auto &frames = dir == Direction::LEFT ? left : right;
+        ro->drawAt(frames[frame], draw_x, draw_y);
     }
 
     void Hero::setImages(const std::vector<Image> &vl, const std::vector<Image> &vr) {
@@ -360,12 +364,11 @@ namespace game {
         }
     }
 
-    void Hero::fire() {
-
-       if(jumping == false && falling == false && shot == false) {
-            shot = true;
-            cur_frame = 5;
-       } 
+    bool Hero::tryFire(unsigned int now) {
+        if (jumping || falling) return false;
+        if (lastShot && now - *lastShot < fireIntervalMs) return false;
+        lastShot = now;
+        return true;
     }
 
     void Hero::death() {

@@ -3,6 +3,7 @@
 
 #include"game.hpp"
 #include<vector>
+#include <optional>
 
 namespace game {
 
@@ -98,7 +99,7 @@ namespace game {
         void restore();
         void cycle_frame();
         void jump();
-        void fire();
+        bool tryFire(unsigned int now);
         void proc_jump(Level *level, Camera *cam);
         bool isJumping() const;
         void update(Camera *cam);
@@ -116,7 +117,9 @@ namespace game {
         bool scroll_map[5] =  {false}; 
         int walk_frames[8] = { 0, 1, 2, 3, 2, 1, 0 }; 
         int walk_frame = 0;
-        bool shot = false;
+    private:
+        static constexpr unsigned int fireIntervalMs = 125;
+        std::optional<unsigned int> lastShot;
     };
 
 }

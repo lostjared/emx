@@ -1,11 +1,28 @@
 #include "main_window.hpp"
 #include "object.hpp"
+#include "game_level.hpp"
 #include "run_window.hpp"
 #include <QSettings>
 #include <QtTest>
 #include <QDockWidget>
 #include <QScrollBar>
 #include <QMessageBox>
+
+// Exercise the shared simulation with a deterministic clock and no renderer.
+class ShootingLevel : public game::GameLevel {
+public:
+    ShootingLevel() {
+        init(nullptr);
+        level.create(100, 50, {});
+        cam.init(1280, 720, 320, 80);
+        for (int x = 0; x < level.width; ++x) level.at(x,22)->solid = 1;
+    }
+    using GameLevel::updateHero;
+    using GameLevel::emiter;
+    using GameLevel::level;
+    using GameLevel::hero;
+    using GameLevel::objects;
+};
 
 class EditorTests : public QObject {
     Q_OBJECT
@@ -86,6 +103,88 @@ private slots:
         }
         QVERIFY(!game::Level::validSize(-1, 1));
         QVERIFY(!game::Level::validSize(INT_MAX, INT_MAX));
+    }
+
+    void rapidFire() {
+        ShootingLevel game;
+        auto &bullets = game.emiter.particles;
+        game.updateHero(0, false, 0, false, true);
+        QCOMPARE(bullets.size(), size_t(1));
+        game.updateHero(124, false, 0, false, true);
+        QCOMPARE(bullets.size(), size_t(1));
+        for (unsigned tick = 125; tick < 1000; tick += 25) {
+            game.procParticles();
+            game.updateHero(tick, true, 0, false, true);
+        }
+        QCOMPARE(bullets.size(), size_t(8));
+        QVERIFY(bullets.front().x > bullets.back().x);
+        game.updateHero(1000, true, 0, false, false);
+        QCOMPARE(bullets.size(), size_t(8));
+        game.updateHero(1025, true, -1, false, true);
+        QCOMPARE(bullets.back().dir, 0);
+        game.updateHero(1050, true, -1, false, true);
+        QCOMPARE(game.hX(), 4);
+        game.resetLevel();
+        QVERIFY(bullets.empty());
+        game.updateHero(1075, true, 0, false, true);
+        QCOMPARE(bullets.size(), size_t(1));
+    }
+
+    void noAirborneShots() {
+        ShootingLevel game;
+        auto &bullets = game.emiter.particles;
+        game.updateHero(0, true, 0, true, true);
+        QVERIFY(game.hero.jumping);
+        QVERIFY(bullets.empty());
+        for (unsigned tick = 25; tick < 475; tick += 25) {
+            game.updateHero(tick, true, 0, false, true);
+            QVERIFY(game.hY() < 18);
+            QVERIFY(bullets.empty());
+        }
+        game.updateHero(475, true, 0, false, true);
+        QCOMPARE(game.hY(), 18);
+        QCOMPARE(bullets.size(), size_t(1));
+
+        // Jump during the firing pose. The existing round continues on its own.
+        game.updateHero(500, true, 0, true, true);
+        QVERIFY(game.hero.jumping);
+        game.procParticles();
+        QCOMPARE(bullets.front().x, 8);
+        game.updateHero(625, true, 0, false, true);
+        QCOMPARE(bullets.size(), size_t(1));
+    }
+
+    void ledgeAndSpawn() {
+        ShootingLevel game;
+        auto &bullets = game.emiter.particles;
+        game.level.at(6,22)->solid = game.level.at(7,22)->solid = 0;
+        game.updateHero(0, true, 1, false, false);
+        game.updateHero(25, true, 1, false, true);
+        QCOMPARE(game.hX(), 6);
+        QVERIFY(game.hero.falling);
+        QVERIFY(bullets.empty());
+        game.level.at(5,22)->solid = 0;
+        game.resetLevel();
+        game.updateHero(200, false, 0, false, true);
+        QVERIFY(bullets.empty());
+        game.updateHero(225, true, 0, false, true);
+        QVERIFY(game.hero.falling);
+        QVERIFY(bullets.empty());
+    }
+
+    void simultaneousBullets() {
+        ShootingLevel game;
+        game::Enemy enemy(13,18,game::Walker);
+        game.objects.push_back(&enemy);
+        game.level.at(9,20)->solid = 1;
+        game.emiter.addParticle(8,20,0,1);  // wall
+        game.emiter.addParticle(0,20,0,0);  // left edge
+        game.emiter.addParticle(12,20,0,1); // enemy
+        game.emiter.addParticle(20,20,0,1); // clear path
+        game.procParticles();
+        QVERIFY(!enemy.dangerous());
+        QCOMPARE(game.emiter.particles.size(), size_t(1));
+        QCOMPARE(game.emiter.particles.front().x, 21);
     }
 
     void walkingEnemiesLand() {
