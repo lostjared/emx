@@ -1,0 +1,70 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; color: #fff; background: #050710; font: 16px "Segoe UI", system-ui, sans-serif }
+button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation }
+button:focus-visible { outline: 3px solid white; outline-offset: 6px }
+#menu {
+  position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh;
+  display: grid; grid-template-rows: auto 1fr auto; align-items: center;
+  padding: clamp(18px, 4vw, 52px); background: #131634;
+}
+#menu.drop { outline: 5px dashed #79ffe1; outline-offset: -12px }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated }
+header, footer, header b, footer span, .actions, .actions button { display: flex; align-items: center }
+header, footer { font: bold 14px ui-monospace, Consolas, monospace }
+header { text-transform: uppercase; letter-spacing: 2px; color: #bdc6ef; gap: 15px; font-size: 12px }
+header b { font: 900 22px "Segoe UI", sans-serif; color: #fff; gap: 9px; letter-spacing: 1px }
+header svg { width: 24px }
+section { text-align: center; padding: 32px 0 clamp(32px, 10vh, 140px) }
+h1 { margin: 0 0 clamp(24px, 6vh, 65px) }
+#logo { display: block; width: min(726px, 80vw); margin: auto; image-rendering: pixelated }
+h1 span {
+  display: block; margin-top: 8px; text-transform: uppercase; font-weight: 900;
+  font-size: clamp(15px, 3.1vw, 34px); letter-spacing: .53em; padding-left: .53em;
+  text-shadow: 0 4px #33205b, 0 6px #120f36;
+}
+.actions { gap: 16px; justify-content: center; flex-wrap: wrap }
+.actions button {
+  justify-content: center; gap: 12px; border: 2px solid #111433; padding: 0 24px; height: 56px;
+  border-radius: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.3px;
+  background: #222453; box-shadow: 0 4px #111433, inset 0 0 0 2px #6969a1;
+}
+.actions svg { fill: currentColor; width: 18px }
+.actions #play { background: #73ffda; color: #0d2530; box-shadow: 0 4px #111433, inset 0 -4px #26caa4, inset 0 3px #b6ffef }
+.actions button:hover { filter: brightness(1.12); transform: translateY(-2px) }
+.actions button:active { transform: translateY(2px) }
+.actions button:disabled { opacity: .7; cursor: wait }
+#status { margin: 22px auto 0; font-size: 15px; line-height: 1.5; font-weight: 500; text-shadow: 0 1px 4px #160c42, 0 0 12px #120e3e }
+#status.error { background: #380e2f; width: fit-content; padding: 4px 10px; border-radius: 5px }
+footer { flex-wrap: wrap; justify-content: center; gap: 12px 26px; color: #d7d8f6 }
+footer span { gap: 6px }
+kbd { border: 1px solid #58547c; background: #20203d; border-bottom-width: 3px; border-radius: 5px; padding: 4px 7px; color: white; font: inherit }
+#stage { position: fixed; inset: 0; display: grid; place-items: center; background: #03040a; touch-action: none; user-select: none }
+#canvas {
+  width: min(100vw, 177.777778vh) !important; height: min(56.25vw, 100vh) !important;
+  width: min(100vw, 177.777778dvh) !important; height: min(56.25vw, 100dvh) !important;
+  outline: 0; image-rendering: pixelated;
+}
+#stage button { border: 1px solid #ffffff66; background: #10112d99; border-radius: 12px; font-weight: bold; touch-action: none }
+#back { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; font-size: 22px; opacity: .62 }
+#back:hover, #back:focus { opacity: 1 }
+#touch { display: none }
+@media (any-pointer: coarse) {
+  #touch { display: flex; position: absolute; bottom: 5%; width: 94%; gap: 8px }
+  #touch button { height: 56px; min-width: 56px; padding: 0 12px }
+  #touch button:nth-child(3) { margin-left: auto }
+  #touch button:active { background: #595183cc }
+}
+@media (max-width: 600px) {
+  .actions { flex-direction: column; gap: 12px }
+  .actions button { width: min(290px, 100%); height: 50px }
+  footer { gap: 8px 14px; font-size: 12px }
+  #status { max-width: 285px }
+}
+@media (max-height: 550px) and (min-width: 601px) {
+  #menu { padding: 14px 22px }
+  #logo { width: min(50vw, 420px) }
+  section { padding: 10px 0 }
+  .actions button { height: 44px }
+  footer { gap: 10px; font-size: 12px }
+}

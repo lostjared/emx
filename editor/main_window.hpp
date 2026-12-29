@@ -27,6 +27,7 @@ public:
     bool replaceMap(game::Level &&map, const QString &graphics, const QString &background,
                     const QString &filename = {});
     bool writeMap(const QString &filename, bool text);
+    bool writePackage(const QString &filename, QString &error);
     bool saveFile();
     bool saveFileAs();
     void runExec();

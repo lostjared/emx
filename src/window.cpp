@@ -409,14 +409,19 @@ namespace game {
         }
 
         active = true;
-        #ifndef FOR_WASM
-        while (active) {
+        #ifdef FOR_WASM
+        emscripten_set_main_loop([] {
             eventProc();
-        }
+            if (!active) {
+                emscripten_cancel_main_loop();
+                quit();
+                emscripten_force_exit(EXIT_SUCCESS);
+            }
+        }, 0, 0);
         #else
-        emscripten_set_main_loop(eventProc, 0, 1);
-        #endif
+        while (active) eventProc();
         quit();
+        #endif
         return EXIT_SUCCESS;
     }
 

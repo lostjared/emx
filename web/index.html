@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Starfall Crossing &middot; EMX Player</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="menu">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <header><b><svg viewBox="0 0 18 16" aria-hidden="true"><path fill="#7ef7dd" d="M0 0h14v4H0zm0 6h10v4H0zm0 6h14v4H0zM14 6h4v4h-4z"/></svg> EMX</b> Web player</header>
+    <section aria-labelledby="title">
+      <h1 id="title" aria-label="Starfall Crossing">
+        <canvas id="logo" width="131" height="20" aria-hidden="true"></canvas>
+        <span>Crossing</span>
+      </h1>
+      <div class="actions">
+        <button id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1v14l12-7z"/></svg>Play Starfall Crossing</button>
+        <button id="open"><svg viewBox="0 0 20 18" aria-hidden="true"><path d="M1 3h7l2 2h8v3H4l-3 8zM5 9h15l-3 8H2z"/></svg>Open package</button>
+        <input id="file" type="file" accept=".emxp" hidden>
+      </div>
+      <p role="status" id="status">Or drop an <strong>.emxp</strong> file anywhere to play your own level.</p>
+    </section>
+    <footer aria-label="Keyboard controls">
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Move</span><span><kbd>A</kbd> Jump</span>
+      <span><kbd>S</kbd> Shoot</span><span><kbd>Tab</kbd> Map</span>
+      <span><kbd>R</kbd> Restart</span><span><kbd>Esc</kbd> Menu</span>
+    </footer>
+  </main>
+  <div id="stage" hidden>
+    <button id="back" title="Return to menu (Esc)" aria-label="Return to menu">&times;</button>
+    <div id="touch" aria-label="Touch controls">
+      <button data-key="ArrowLeft" aria-label="Left">&larr;</button>
+      <button data-key="ArrowRight" aria-label="Right">&rarr;</button>
+      <button data-key="KeyS">Shoot</button>
+      <button data-key="KeyA">Jump</button>
+    </div>
+  </div>
+  <script src="scene.js"></script>
+  <script src="viewer.js"></script>
+  <script src="starfall.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

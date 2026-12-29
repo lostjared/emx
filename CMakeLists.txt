@@ -46,6 +46,31 @@ set(HEADERS
     ${EMX_SOURCE_DIR}/argz.hpp
 )
 
+# The browser build shares the SDL2 simulation and supplies assets at run time.
+if(EMSCRIPTEN)
+    add_executable(viewer scroller/main.cpp ${SOURCES})
+    target_include_directories(viewer PRIVATE ${EMX_SOURCE_DIR})
+    target_compile_definitions(viewer PRIVATE FOR_WASM)
+    target_compile_options(viewer PRIVATE --use-port=sdl2 --use-port=sdl2_ttf)
+    target_link_options(viewer PRIVATE --use-port=sdl2 --use-port=sdl2_ttf
+        -sMODULARIZE=1 -sEXPORT_NAME=createEMX -sENVIRONMENT=web
+        -sEXPORTED_RUNTIME_METHODS=FS -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1
+        -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0)
+    # Embed the demo and runtime so the page also opens directly from disk.
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(art "${CMAKE_CURRENT_SOURCE_DIR}/scroller/assets/img")
+    set(demo "${CMAKE_CURRENT_SOURCE_DIR}/scroller/assets/levels/starfall.lvl"
+        "${art}/level.gfx" "${art}/hero.gfx" "${art}/enemy1.gfx" "${art}/shot.bmp"
+        "${art}/arial.ttf" "${art}/backgrounds/bg1.bmp" "${art}/bg1.gfx")
+    add_custom_command(OUTPUT web/index.html
+        COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web/bundle.py"
+                "${CMAKE_BINARY_DIR}/web/index.html" "$<TARGET_FILE:viewer>" ${demo}
+        DEPENDS viewer web/bundle.py web/index.html web/player.js web/style.css web/scene.js ${demo}
+        VERBATIM)
+    add_custom_target(web-player ALL DEPENDS web/index.html)
+    return()
+endif()
+
 find_package(SDL2 REQUIRED)
 find_package(SDL2_ttf REQUIRED)
 

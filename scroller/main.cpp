@@ -22,8 +22,16 @@ int main(int argc, char **argv) {
     int width = 1280, height = 720;
     bool previewFrame = false;
     std::string def_level, background, gfx_file;
+#ifdef FOR_WASM
+    // Animation frames continue after main returns.
+    static game::GameLevel level;
+    assets_path = "/assets";
+    def_level = assets_path + "/levels/map.lvl";
+    gfx_file = assets_path + "/img/level.gfx";
+    background = assets_path + (argc > 1 && std::string(argv[1]) == "stars"
+        ? "/img/backgrounds/bg1.bmp" : "/img/backgrounds/custom.bmp");
+#else
     game::GameLevel level;
-#ifndef FOR_WASM
     if (argc == 2 && argv[1][0] != '-') {
         def_level = argv[1];
         argc = 1;
@@ -102,12 +110,6 @@ int main(int argc, char **argv) {
     if (def_level.empty()) def_level = assets_path + "/levels/training.lvl";
     if (gfx_file.empty()) gfx_file = assets_path + "/img/level.gfx";
     if (background.empty()) background = assets_path + "/img/backgrounds/bg1.bmp";
-
-#else
-    assets_path = "/assets";
-    def_level = assets_path + "/levels/level1.lvl";
-    gfx_file = assets_path + "/img/level.gfx";
-    background = assets_path + "/img/backgrounds/bg1.bmp";
 #endif
 
 #ifdef EMX_SDL3_GL

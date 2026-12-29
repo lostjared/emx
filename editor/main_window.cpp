@@ -10,6 +10,10 @@
 #include <QActionGroup>
 #include <QCloseEvent>
 #include <QDockWidget>
+#include <QDataStream>
+#include <QDir>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QFileDialog>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -124,6 +128,13 @@ MainWindow::MainWindow() {
     play->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
     bar->addSeparator();
     bar->addAction(play);
+    const QString browserPlayer = QApplication::applicationDirPath() + "/EMX-Player.html";
+    if (QFileInfo(browserPlayer).isFile()) {
+        action(run, tr("Open browser player"), {}, [this, browserPlayer] {
+            if (!QDesktopServices::openUrl(QUrl::fromLocalFile(browserPlayer)))
+                QMessageBox::warning(this, tr("Cannot open player"), browserPlayer);
+        });
+    }
     action(run, tr("Run settings..."), QKeySequence("Ctrl+Shift+R"), [this] { runDialog->open(); });
     auto help = menuBar()->addMenu(tr("&Help"));
     action(help, tr("About"), {}, [about] { about->show(); });
@@ -222,6 +233,62 @@ bool MainWindow::writeMap(const QString &path, bool text) {
     }
     QMessageBox::warning(this, tr("Save failed"), path + "\n" + file.errorString());
     return false;
+}
+
+bool MainWindow::writePackage(const QString &path, QString &error) {
+    // EMXP v1. Fixed slots keep local file names and paths out of the package.
+    constexpr int maxBytes = 96 * 1024 * 1024;
+    QByteArray payload;
+    QDataStream out(&payload, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::BigEndian);
+    out << quint8(1);
+    std::ostringstream map(std::ios::binary);
+    if (!canvas->level.write(map, false)) {
+        error = tr("Could not serialize this map.");
+        return false;
+    }
+    const auto bytes = map.view();
+    out.writeBytes(bytes.data(), quint32(bytes.size()));
+
+    QDir images(QDir(runDialog->exec_path->text()).absoluteFilePath("assets/img"));
+    const QString background = runDialog->exec_bg->text();
+    const bool stars = QFileInfo(background) == QFileInfo(images.filePath("backgrounds/bg1.bmp"));
+    QStringList resources{graphicsFile, images.filePath("hero.gfx"), images.filePath("enemy1.gfx"),
+        images.filePath("shot.bmp"), images.filePath("arial.ttf"), background};
+    if (stars) resources.append(images.filePath("bg1.gfx"));
+    for (const auto &resource : resources) {
+        QFile file(resource);
+        if (!file.open(QIODevice::ReadOnly) || file.size() <= 0) {
+            error = tr("Missing or unreadable resource\n%1").arg(file.fileName());
+            return false;
+        }
+        if (file.size() + 4 + (stars ? 0 : 4) > maxBytes - payload.size()) {
+            error = tr("The map and resources exceed the 96 MiB package limit.");
+            return false;
+        }
+        const auto data = file.read(file.size());
+        if (file.error() != QFile::NoError || data.size() != file.size()) {
+            error = tr("Could not read %1").arg(file.fileName());
+            return false;
+        }
+        out.writeBytes(data.constData(), quint32(data.size()));
+    }
+
+    if (!stars) out << quint32(0);
+    // qCompress prefixes its zlib stream with the expanded size in big endian.
+    const auto compressed = qCompress(payload, 6);
+    QSaveFile file(path);
+    if (out.status() != QDataStream::Ok || compressed.isEmpty()) {
+        error = tr("Could not compress this package.");
+        return false;
+    }
+    if (!file.open(QIODevice::WriteOnly) || file.write("EMXP", 4) != 4 ||
+        file.write(compressed) != compressed.size() || !file.commit()) {
+        error = tr("Could not write %1\n%2").arg(path, file.errorString());
+        return false;
+    }
+    statusBar()->showMessage(tr("Exported level package to %1").arg(path), 6000);
+    return true;
 }
 
 bool MainWindow::saveFile() {

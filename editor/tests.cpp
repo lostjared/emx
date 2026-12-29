@@ -80,6 +80,60 @@ private slots:
         QVERIFY(window.close());
     }
 
+    void packageExport() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString assets = QApplication::applicationDirPath() + "/assets/";
+        MainWindow window;
+        auto *canvas = window.findChild<MapCanvas*>();
+        auto *settings = window.findChild<RunWindow*>();
+        QVERIFY(canvas && settings);
+        QString error;
+        for (bool stars : {true, false}) {
+            const QString name = stars ? "starfall" : "training";
+            const QString background = assets + (stars ? "img/backgrounds/bg1.bmp" : "img/backgrounds/bg2.bmp");
+            const QString gfx = assets + "img/level.gfx";
+            QVERIFY(window.loadLevelFile(assets + "levels/" + name + ".lvl", gfx, background));
+            const QString file = dir.filePath(name + ".emxp");
+            if (!stars) canvas->level.setLevelName("Unsaved edits");
+            QVERIFY2(window.writePackage(file, error), qPrintable(error));
+            QFile package(file);
+            QVERIFY(package.open(QIODevice::ReadOnly));
+            QCOMPARE(package.read(4), QByteArray("EMXP"));
+            QDataStream input(qUncompress(package.readAll()));
+            quint8 version;
+            input >> version;
+            QCOMPARE(version, 1);
+            QByteArray data;
+            input >> data;
+            std::ostringstream expected(std::ios::binary);
+            QVERIFY(canvas->level.write(expected, false));
+            QCOMPARE(data, QByteArray::fromStdString(expected.str()));
+            for (const auto &path : {gfx, assets + "img/hero.gfx", assets + "img/enemy1.gfx",
+                    assets + "img/shot.bmp", assets + "img/arial.ttf", background, assets + "img/bg1.gfx"}) {
+                input >> data;
+                QFile resource(path);
+                QVERIFY(resource.open(QIODevice::ReadOnly));
+                if (!stars && path.endsWith("bg1.gfx")) QVERIFY(data.isEmpty());
+                else QCOMPARE(data, resource.readAll());
+            }
+            QCOMPARE(input.status(), QDataStream::Ok);
+            QVERIFY(input.atEnd());
+            if (qEnvironmentVariableIsSet("EMX_CAPTURE")) {
+                QFile sample(name + ".emxp");
+                QVERIFY(sample.open(QIODevice::WriteOnly));
+                QVERIFY(package.seek(0));
+                QCOMPARE(sample.write(package.readAll()), package.size());
+            }
+            package.close();
+            settings->exec_bg->setText(dir.filePath("missing.bmp"));
+            QVERIFY(!window.writePackage(file, error));
+            QVERIFY(error.contains("missing.bmp"));
+            QVERIFY(package.open(QIODevice::ReadOnly));
+            QCOMPARE(package.read(4), QByteArray("EMXP"));
+        }
+    }
+
     void levels() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

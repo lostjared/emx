@@ -10,6 +10,18 @@ Choose **File > Open**, select `assets/levels/starfall.lvl` with the default `le
 
 The 480 by 45 map uses every terrain tile. The eight new tiles occupy IDs 15 through 22 in order. Canopy, sunstone, aqueduct and amethyst are solid. Cinder is lethal. Bulkhead, caution stripes and powerline are solid, so you can jump from the striped edges over the lava.
 
+## Play in a browser
+
+Double-click `EMX-Player.html` or choose **Run > Open browser player** in the packaged Windows editor. Select **Play Starfall Crossing** to try the built-in level. The page includes the WebAssembly viewer and the demo, so it works offline. Use a browser with WebAssembly and `DecompressionStream` support.
+
+To share a level, choose **File > Export** (Ctrl+E), select **Browser level package (.emxp)** and save. The editor exports a snapshot including unsaved edits and leaves your working file unchanged. Send the `.emxp` file to anyone with the player. They can select **Open package** or drop it onto the menu. The page unpacks it locally in memory.
+
+The game fills the available window at 16:9, with black bars where needed. Use the desktop controls or the on-screen movement, jump and shoot buttons on touch devices. **Esc** or **×** returns to the menu to load another level.
+
+### Package format
+
+An `.emxp` file starts with `EMXP` and a 32-bit big-endian expanded size followed by a zlib stream. The expanded data starts with version byte `1`. Eight entries follow, each with a 32-bit big-endian byte length and its contents. In order, they hold the binary level, selected graphics package, hero graphics, enemy graphics, shot bitmap, font, selected background bitmap and star graphics. The final entry has zero length when the star effect is off. The expanded package limit is 96 MiB.
+
 ## Choose a graphics backend
 
 Open **Run > Run settings** (Ctrl+Shift+R) and choose **Graphics backend**. Close the dialog and press **F5**. If a playtest is already running, stop it before starting the next one. The editor remembers your choice across sessions.
@@ -68,6 +80,18 @@ cmake --build build/release
 ctest --test-dir build/release --output-on-failure
 ```
 
-CMake builds the OpenGL viewer automatically when it finds SDL3, SDL3_ttf and OpenGL. For vcpkg, add `sdl3` and `sdl3-ttf`. Configure with `-DEMX_BUILD_SDL3=OFF` for an SDL2-only build. On a machine with an OpenGL display, configure with `-DEMX_TEST_OPENGL=ON` to test all four maps in OpenGL and launch both backends from the editor.
+CMake builds the OpenGL viewer automatically when it finds SDL3, SDL3_ttf and OpenGL. For vcpkg, add `sdl3` and `sdl3-ttf`. Configure with `-DEMX_BUILD_SDL3=OFF` for an SDL2-only build. On a machine with an OpenGL display, configure with `-DEMX_TEST_OPENGL=ON` to test all five maps in OpenGL and launch both backends from the editor.
 
 The build copies assets beside the executables. Keep personal maps outside the build tree so rebuilding cannot replace them with bundled examples. CTest uses the Qt offscreen platform and SDL dummy driver to check application startup, editing, save and reload, enemy movement, and rendering of all included maps.
+
+### Build the WebAssembly player
+
+From the repository root in WSL with Emscripten, CMake, Ninja and Python 3 installed, run the following commands. The first build may download the SDL2 and SDL2_ttf ports.
+
+```sh
+source $HOME/emsdk/emsdk_env.sh
+emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/wasm --target web-player
+```
+
+Open `build/wasm/web/index.html` locally or serve it on a static site. This single file contains the compiled game, scripts, styles and Starfall Crossing. To enable the editor's **Run > Open browser player** command, copy the file beside `emx-editor.exe` as `EMX-Player.html`.
