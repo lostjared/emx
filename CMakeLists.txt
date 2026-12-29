@@ -159,7 +159,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     option(EMX_TEST_OPENGL "Run native viewer tests (requires an OpenGL display)" OFF)
-    foreach(map level1 level2 brick training starfall)
+    foreach(map level1 level2 brick training starfall clockwork)
         if(TARGET scroller-gl AND EMX_TEST_OPENGL)
             add_test(NAME viewer-gl-${map} COMMAND scroller-gl -t -r 640x360
                 -l "$<TARGET_FILE_DIR:scroller-gl>/assets/levels/${map}.lvl")

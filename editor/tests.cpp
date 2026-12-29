@@ -89,8 +89,8 @@ private slots:
         auto *settings = window.findChild<RunWindow*>();
         QVERIFY(canvas && settings);
         QString error;
-        for (bool stars : {true, false}) {
-            const QString name = stars ? "starfall" : "training";
+        for (const auto &name : QStringList{"starfall", "clockwork", "training"}) {
+            const bool stars = name != "training";
             const QString background = assets + (stars ? "img/backgrounds/bg1.bmp" : "img/backgrounds/bg2.bmp");
             const QString gfx = assets + "img/level.gfx";
             QVERIFY(window.loadLevelFile(assets + "levels/" + name + ".lvl", gfx, background));
@@ -299,6 +299,46 @@ private slots:
         QVERIFY(game.hX() >= 5 * 80);
     }
 
+    void clockworkDepths() {
+        ShootingLevel game;
+        auto &map = game.level;
+        const auto file = QApplication::applicationDirPath() + "/assets/levels/clockwork.lvl";
+        QVERIFY(map.loadLevel(file.toStdString()));
+        QCOMPARE(map.width, 8 * 80);
+        QCOMPARE(map.height, 4 * 45);
+        QSet<unsigned> terrain;
+        for (int x = 0; x < map.width; ++x) {
+            for (int y = 0; y < map.height; ++y) {
+                const auto &tile = *map.at(x, y);
+                terrain.insert(tile.img);
+                if (tile.img >= 23)
+                    QCOMPARE(int(tile.solid), tile.img == 26 || tile.img == 30 ? 0 : 1);
+            }
+        }
+        QCOMPARE(terrain.size(), 31);
+        for (unsigned id = 0; id < 31; ++id) QVERIFY(terrain.contains(id));
+
+        // Jump positions are distances from each row's starting edge.
+        QSet<int> jumps[] = {
+            {33, 76, 89, 109, 172, 185, 212, 250, 276, 292, 316, 369, 410, 427, 451, 493, 512, 527, 548, 569},
+            {50, 65, 111, 138, 166, 189, 251, 268, 294, 341, 360, 385, 405, 418, 473, 494, 555, 572},
+            {39, 63, 124, 140, 172, 216, 229, 271, 289, 320, 394, 410, 432, 483, 505, 521, 550, 562, 595},
+            {45, 85, 98, 159, 173, 198, 236, 249, 283, 298, 323, 389, 403, 450, 466, 490, 537, 556, 569, 592}
+        };
+        game.cam.init(1280, 720, (map.width - 80) * 16, (map.height - 45) * 16);
+        int row = 0;
+        QSet<int> screens;
+        for (unsigned tick = 0; tick < 6000 && !game.complete; ++tick) {
+            screens.insert(game.hY() / 45 * 8 + game.hX() / 80);
+            if (row < 3 && game.hY() >= (row + 1) * 45 + 25) ++row;
+            const bool left = row % 2;
+            const int distance = left ? map.width - 2 - game.hX() : game.hX();
+            game.updateHero(tick * 25, true, left ? -1 : 1, jumps[row].remove(distance), false);
+        }
+        QVERIFY(game.complete);
+        QCOMPARE(screens.size(), 32);
+    }
+
     void trainingPatrollers() {
         game::Level map;
         auto file = QApplication::applicationDirPath() + "/assets/levels/training.lvl";
@@ -355,7 +395,7 @@ private slots:
         auto *tools = static_cast<ToolWindow*>(window.findChild<QDockWidget*>()->widget());
         QVERIFY(canvas && tools);
         QCOMPARE(canvas->level.width,160);
-        QCOMPARE(tools->tiles->count(),24);
+        QCOMPARE(tools->tiles->count(),32);
         QCOMPARE(tools->enemies->count(),4);
         if (qEnvironmentVariableIsSet("EMX_CAPTURE")) window.grab().save("editor.png");
         auto overview = window.findChild<QWidget*>("overview");

@@ -10,13 +10,19 @@ Choose **File > Open**, select `assets/levels/starfall.lvl` with the default `le
 
 The 480 by 45 map uses every terrain tile. The eight new tiles occupy IDs 15 through 22 in order. Canopy, sunstone, aqueduct and amethyst are solid. Cinder is lethal. Bulkhead, caution stripes and powerline are solid, so you can jump from the striped edges over the lava.
 
+## Clockwork Depths
+
+Open `assets/levels/clockwork.lvl` with `assets/img/level.gfx` and press **F5**. This 640 by 180 map spans eight screens across and four down. Head right through the blossom gardens. Follow the cyan stars down each shaft and reverse direction at the bottom. Cross the aqueduct, climb the brass clockworks and find the green flag in the lower-left vault. High platforms offer extra pickups and routes over the hazards.
+
+The map uses all 31 terrain IDs. IDs 23 through 30 are rosebloom, heartwood, seaglass, ripple, clockgear, copper, obsidian and nova. The water ripples and nova stars are passable. The other six new tiles are solid.
+
 ## Play in a browser
 
 Double-click `EMX-Player.html` or choose **Run > Open browser player** in the packaged Windows editor. Select **Play Starfall Crossing** to try the built-in level. The page includes the WebAssembly viewer and the demo, so it works offline. Use a browser with WebAssembly and `DecompressionStream` support.
 
 To share a level, choose **File > Export** (Ctrl+E), select **Browser level package (.emxp)** and save. The editor exports a snapshot including unsaved edits and leaves your working file unchanged. Send the `.emxp` file to anyone with the player. They can select **Open package** or drop it onto the menu. The page unpacks it locally in memory.
 
-The game fills the available window at 16:9, with black bars where needed. Use the desktop controls or the on-screen movement, jump and shoot buttons on touch devices. **Esc** or **×** returns to the menu to load another level.
+The game fills the available window at 16:9, with black bars where needed. Use the desktop controls or the on-screen movement, jump and shoot buttons on touch devices. **Esc** or **Ã—** returns to the menu to load another level.
 
 ### Package format
 
@@ -80,7 +86,7 @@ cmake --build build/release
 ctest --test-dir build/release --output-on-failure
 ```
 
-CMake builds the OpenGL viewer automatically when it finds SDL3, SDL3_ttf and OpenGL. For vcpkg, add `sdl3` and `sdl3-ttf`. Configure with `-DEMX_BUILD_SDL3=OFF` for an SDL2-only build. On a machine with an OpenGL display, configure with `-DEMX_TEST_OPENGL=ON` to test all five maps in OpenGL and launch both backends from the editor.
+CMake builds the OpenGL viewer automatically when it finds SDL3, SDL3_ttf and OpenGL. For vcpkg, add `sdl3` and `sdl3-ttf`. Configure with `-DEMX_BUILD_SDL3=OFF` for an SDL2-only build. On a machine with an OpenGL display, configure with `-DEMX_TEST_OPENGL=ON` to test all six maps in OpenGL and launch both backends from the editor.
 
 The build copies assets beside the executables. Keep personal maps outside the build tree so rebuilding cannot replace them with bundled examples. CTest uses the Qt offscreen platform and SDL dummy driver to check application startup, editing, save and reload, enemy movement, and rendering of all included maps.
 
