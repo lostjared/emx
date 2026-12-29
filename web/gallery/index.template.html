@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EMX Level Library &middot; LostSideDead</title>
+  <meta name="description" content="Browse EMX level screenshots, download free level packages and play in your browser.">
+  <link rel="stylesheet" href="gallery.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="archive" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
+    <symbol id="course" viewBox="0 0 24 24"><path d="M5 21V4m0 1c6-5 8 4 15-1v10c-7 5-9-4-15 1"/></symbol>
+    <symbol id="exploration" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 1.7m0 3h.01"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+  </svg>
+  <header>
+    <nav class="wrap" aria-label="EMX">
+      <a class="brand" href="./index.html" aria-label="EMX level library">
+        <svg viewBox="0 0 18 16" aria-hidden="true"><path fill="currentColor" stroke="none" d="M0 0h14v4H0zm0 6h10v4H0zm0 6h14v4H0zM14 6h4v4h-4z"/></svg>
+        EMX
+      </a>
+      <button class="help" id="guide" hidden><svg aria-hidden="true"><use href="#help"/></svg>How to play</button>
+      <a class="player" href="https://lostsidedead.biz/emx/EMX-Player.html" target="_blank" rel="noopener">
+        <svg aria-hidden="true"><use href="#play"/></svg>Open player
+      </a>
+    </nav>
+  </header>
+  <main>
+    <div class="banner">
+      <div class="wrap">
+        <h1 aria-label="Level library">
+          <svg viewBox="0 0 99 10" aria-hidden="true" shape-rendering="crispEdges">
+            <defs>
+              <path id="L" d="M0 0h2v8h5v2H0z"/>
+              <path id="E" d="M0 0h7v2H2v2h4v2H2v2h5v2H0z"/>
+              <path id="R" fill-rule="evenodd" d="M0 0h6v1h1v4H6v1H5v1h1v1h1v2H5V9H4V7H3V6H2v4H0zm2 2v2h3V2z"/>
+            </defs>
+            <g fill="#f7f7ff">
+              <use href="#L"/><use href="#E" x="8"/>
+              <path d="M16 0h2v6h1v2h1V6h1V0h2v7h-1v2h-1v1h-3V9h-1V7h-1z"/>
+              <use href="#E" x="24"/><use href="#L" x="32"/>
+            </g>
+            <g fill="#73f8da">
+              <use href="#L" x="44"/>
+              <path d="M52 0h5v2h-1.5v6H57v2h-5V8h1.5V2H52z"/>
+              <path fill-rule="evenodd" d="M58 0h6v1h1v3h-1v2h1v3h-1v1h-6zm2 2v2h3V2zm0 4v2h3V6z"/>
+              <use href="#R" x="66"/>
+              <path fill-rule="evenodd" d="M74 2h1V1h1V0h3v1h1v1h1v8h-2V7h-3v3h-2zm2 1v2h3V3h-1V2h-1v1z"/>
+              <use href="#R" x="82"/>
+              <path d="M90 0h2v3h1v1h1V3h1V0h2v4h-1v1h-1v1h-1v4h-2V6h-1V5h-1z"/>
+            </g>
+          </svg>
+        </h1>
+        <p>Download a level, then choose <strong>Open package</strong> in the EMX web player to load your .emxp file.</p>
+        <a class="all" href="emx-levels.zip" download><svg aria-hidden="true"><use href="#archive"/></svg>Download all levels <small>ZIP &middot; {zip_size}</small></a>
+      </div>
+    </div>
+    <div class="wrap library">
+      <div class="tools" hidden>
+        <div class="filters" role="group" aria-label="Filter levels">
+          <button data-filter="all" aria-pressed="true"><svg aria-hidden="true"><use href="#grid"/></svg>All levels <small>{count}</small></button>
+          <button data-filter="course" aria-pressed="false"><svg aria-hidden="true"><use href="#course"/></svg>Courses</button>
+          <button data-filter="exploration" aria-pressed="false"><svg aria-hidden="true"><use href="#exploration"/></svg>Exploration</button>
+        </div>
+        <label class="sort">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h12M3 18h6"/></svg>
+          <select aria-label="Sort levels"><option value="featured">Featured</option><option value="name">Name A&ndash;Z</option><option value="area">Largest first</option></select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </label>
+      </div>
+      <div class="grid">
+<!-- cards -->
+      </div>
+      <footer><span>EMX &nbsp;/&nbsp; LostSideDead</span><a href="#top">Back to top &uarr;</a></footer>
+    </div>
+  </main>
+  <dialog id="instructions" aria-labelledby="instructions-title">
+    <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <h2 id="instructions-title">How to play</h2>
+    <ol>
+      <li>Download a level. If you chose the ZIP, unzip it first.</li>
+      <li>Open the web player and choose <strong>Open package</strong>.</li>
+      <li>Select the <strong>.emxp</strong> file or drop it on the player menu.</li>
+    </ol>
+    <p>Courses end at a green flag. Exploration maps let you roam freely without a finish line.</p>
+    <dl>
+      <dt>Move</dt><dd>&larr; &rarr;</dd><dt>Jump</dt><dd>A</dd>
+      <dt>Shoot</dt><dd>S</dd><dt>Map view</dt><dd>Tab</dd>
+      <dt>Restart</dt><dd>R</dd><dt>Menu</dt><dd>Esc</dd>
+    </dl>
+    <a class="player" href="https://lostsidedead.biz/emx/EMX-Player.html" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#play"/></svg>Open player</a>
+  </dialog>
+  <dialog id="preview" aria-labelledby="preview-title">
+    <button class="close" aria-label="Close preview"><svg><use href="#close"/></svg></button>
+    <img width="1280" height="720" alt="">
+    <div class="caption">
+      <button id="prev" aria-label="Previous level">&larr;</button>
+      <h2 id="preview-title"></h2>
+      <button id="next" aria-label="Next level">&rarr;</button>
+      <div id="action"></div>
+    </div>
+  </dialog>
+</body>
+</html>

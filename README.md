@@ -22,7 +22,15 @@ Double-click `EMX-Player.html` or choose **Run > Open browser player** in the pa
 
 To share a level, choose **File > Export** (Ctrl+E), select **Browser level package (.emxp)** and save. The editor exports a snapshot including unsaved edits and leaves your working file unchanged. Send the `.emxp` file to anyone with the player. They can select **Open package** or drop it onto the menu. The page unpacks it locally in memory.
 
-The game fills the available window at 16:9, with black bars where needed. Use the desktop controls or the on-screen movement, jump and shoot buttons on touch devices. **Esc** or **Ã—** returns to the menu to load another level.
+The game fills the available window at 16:9, with black bars where needed. Use the desktop controls or the on-screen movement, jump and shoot buttons on touch devices. **Esc** or **×** returns to the menu to load another level.
+
+### Level download page
+
+Run `python -B web/gallery.py` from the repository root with Python 3. It builds `dist/EMX-Gallery/index.html`, six level packages, the screenshots and a ZIP of the levels. Preview the page by opening the generated HTML locally.
+
+To publish the gallery, extract the contents of `dist/EMX-Gallery.zip` into the site's `/emx/` directory, alongside `EMX-Player.html`. Keep the `images/` and `levels/` directories intact. The archive contains its own `index.html` and leaves the player in place. The player links point to [the EMX web player](https://lostsidedead.biz/emx/EMX-Player.html).
+
+The gallery reads the map list and background choices from `web/gallery.py`. Each map needs a matching screenshot at `web/gallery/images/<map stem>.jpg`. A course has a finish flag. The older exploration maps have no finish flag. The gallery calls `brick.lvl` **Brick Run** to distinguish it from `level1.lvl`. Both maps retain their original internal title of **Level 1**.
 
 ### Package format
 

@@ -1,0 +1,17 @@
+<article data-kind="{kind}" data-area="{area}">
+        <a class="shot" href="images/{stem}.jpg" aria-label="Enlarge {title} screenshot">
+          <img src="images/{stem}.jpg" width="1280" height="720" alt="{alt}">
+          <svg aria-hidden="true"><use href="#expand"/></svg>
+        </a>
+        <div class="details">
+          <div class="meta">
+            <span><svg aria-hidden="true"><use href="#{kind}"/></svg>{label}</span>
+            <span>{width} &times; {height} screens</span>
+          </div>
+          <h2>{title}</h2>
+          <p>{description}</p>
+          <a class="download" href="levels/{stem}.emxp" download aria-label="Download {title}, {size}">
+            <svg aria-hidden="true"><use href="#download"/></svg>Download .emxp <small>{size}</small>
+          </a>
+        </div>
+      </article>
