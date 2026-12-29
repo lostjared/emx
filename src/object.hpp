@@ -47,11 +47,12 @@ namespace game {
     };
 
 
-    enum EnemyType { Walker = 1, Glider, Sentry, Hopper };
+    // These IDs are stored in level files. Keep the old name for existing callers.
+    enum EnemyType { Walker = 1, Patroller = 2, Sentry = 3, Hopper = 4, Glider = Patroller };
 
     inline Color enemyTint(int type) {
         switch (type) {
-            case Glider: return {87, 224, 255};
+            case Patroller: return {87, 224, 255};
             case Sentry: return {255, 117, 83};
             case Hopper: return {166, 255, 86};
             default: return {255, 255, 255};

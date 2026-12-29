@@ -24,7 +24,7 @@ A screen is 80 by 45 tiles. Each tile is 16 pixels square. Keep the two-by-four 
 | F5 or Ctrl+R | Start or stop a playtest using a temporary copy of current edits. |
 | Ctrl+Shift+R | Set the viewer folder, playtest background and resolution. |
 
-Terrain edits preserve sprites. One object or enemy can be placed at each anchor. A Walker turns at a ledge. A Glider flies horizontally up to ten tiles each way. A Sentry moves vertically up to five tiles each way. A Hopper jumps forward after landing. The variants use tinted versions of the bundled enemy animation.
+Terrain edits preserve sprites. One object or enemy can be placed at each anchor. Walkers and blue Patrollers fall straight down onto the first platform and turn at ledges or walls. The Patroller stays within ten tiles of her starting column. A Sentry moves vertically up to five tiles each way. A Hopper jumps forward after landing. The variants use tinted versions of the bundled enemy animation.
 
 Maps store tile and sprite IDs. If using custom art, select the matching graphics package and bitmap again when opening the map. Use **Edit > Graphics packages** to build a package. Reserve the first tile for empty space. Maps may contain up to 4,194,304 tiles.
 

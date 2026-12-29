@@ -71,7 +71,7 @@ MapCanvas::MapCanvas(ToolWindow *panel) : tools(panel) {
             return true;
         });
     if (first.isNull()) first = QImage(":/images/char.png");
-    const QStringList names = {"Walker", "Glider", "Sentry", "Hopper"};
+    const QStringList names = {"Walker", "Patroller", "Sentry", "Hopper"};
     for (int i = 0; i < names.size(); ++i) {
         enemies.append(keyed(first, game::enemyTint(i+1)));
         tools->enemies->addItem(QPixmap::fromImage(enemies.last()), names[i]);

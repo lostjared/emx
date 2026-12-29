@@ -35,18 +35,69 @@ private slots:
         QVERIFY(!game::Level::validSize(INT_MAX, INT_MAX));
     }
 
+    void walkingEnemiesLand() {
+        game::Level map;
+        map.create(50, 30, {});
+        for (int x = 17; x <= 24; ++x) map.at(x,20)->solid = 1;
+        for (auto type : {game::Walker, game::Patroller}) {
+            game::Enemy grandma(20, 8, type);
+            for (int y = 9; y <= 16; ++y) {
+                grandma.logic(&map);
+                QCOMPARE(grandma.x, 20);
+                QCOMPARE(grandma.y, y);
+            }
+            // Her two feet must stay on the platform as she turns at both ends.
+            int left = grandma.x, right = grandma.x;
+            for (int i = 0; i < 40; ++i) {
+                grandma.logic(&map);
+                QCOMPARE(grandma.y, 16);
+                left = qMin(left, grandma.x);
+                right = qMax(right, grandma.x);
+            }
+            QCOMPARE(left, 17);
+            QCOMPARE(right, 23);
+            grandma.reset();
+            grandma.logic(&map);
+            QCOMPARE(grandma.y, 9);
+        }
+    }
+
+    void trainingPatrollers() {
+        game::Level map;
+        auto file = QApplication::applicationDirPath() + "/assets/levels/training.lvl";
+        QVERIFY(map.loadLevel(file.toStdString()));
+        for (auto spawn : {QPoint(37, 12), QPoint(130, 16)}) {
+            auto id = map.at(spawn.x(), spawn.y())->layers[2];
+            QCOMPARE(int(id), int(game::Patroller));
+            game::Enemy grandma(spawn.x(), spawn.y(), id);
+            const int ground = spawn.x() == 37 ? 19 : 24;
+            for (int i = 0; i < 60; ++i) {
+                grandma.logic(&map);
+                if (i < 4) continue;
+                QCOMPARE(grandma.y + 4, ground);
+                QVERIFY(map.checkType({grandma.x, ground}, 1));
+                QVERIFY(map.checkType({grandma.x + 1, ground}, 1));
+            }
+        }
+    }
+
     void movement() {
         game::Level map;
         map.create(50, 30, {});
         for (int x = 0; x < 50; ++x) map.at(x,20)->solid = 1;
-        game::Enemy glider(20, 8, game::Glider), sentry(20,8,game::Sentry), hopper(20,16,game::Hopper);
+        game::Enemy patroller(20, 8, game::Patroller), sentry(20,8,game::Sentry), hopper(20,16,game::Hopper);
         for (int tick = 0; tick < 12; ++tick) {
-            glider.logic(&map);
+            patroller.logic(&map);
             sentry.logic(&map);
             hopper.logic(&map);
         }
-        QCOMPARE(glider.y, 8);
-        QVERIFY(glider.x < 20 && glider.x >= 10);
+        QCOMPARE(patroller.y, 16);
+        QCOMPARE(patroller.x, 16);
+        for (int tick = 0; tick < 50; ++tick) {
+            patroller.logic(&map);
+            QVERIFY(std::abs(patroller.x - 20) <= 10);
+            QCOMPARE(patroller.y, 16);
+        }
         QCOMPARE(sentry.x, 20);
         QVERIFY(sentry.y != 8 && std::abs(sentry.y-8) <= 5);
         QVERIFY(hopper.y < 16);

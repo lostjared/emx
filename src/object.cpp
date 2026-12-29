@@ -102,17 +102,12 @@ namespace game {
         const int step = dir == Direction::LEFT ? -1 : 1;
         auto turn = [&] { dir = step < 0 ? Direction::RIGHT : Direction::LEFT; };
         cur_ani = (cur_ani + 1) % 5;
-        if (type == Glider || type == Sentry) {
-            const bool horizontal = type == Glider;
-            int nx = x + (horizontal ? step : 0);
-            int ny = y + (horizontal ? 0 : step);
-            if (std::abs(nx - start_x) > 10 || std::abs(ny - start_y) > 5 ||
-                !level->checkRect({nx, ny, 1, 3})) {
+        if (type == Sentry) {
+            const int ny = y + step;
+            if (std::abs(ny - start_y) > 5 || !level->checkRect({x, ny, 1, 3}))
                 turn();
-            } else {
-                x = nx;
+            else
                 y = ny;
-            }
             return;
         }
 
@@ -134,14 +129,21 @@ namespace game {
             return;
         }
 
+        // Walking enemies must land before taking a horizontal step.
         if (level->checkRect({x, y + 1, 1, 3})) {
+            cur_ani = 0;
             ++y;
-        } else if (level->checkRect({x + step, y, 1, 3}) &&
-                   level->checkType({x + (step < 0 ? -1 : 2), y + 4}, 1)) {
-            x += step;
-        } else {
-            turn();
+            return;
         }
+
+        const int nextX = x + step;
+        const int frontFoot = step < 0 ? nextX : nextX + 1;
+        const bool supported = y + 4 == level->height || level->checkType({frontFoot, y + 4}, 1);
+        const bool beyondPatrol = type == Patroller && std::abs(nextX - start_x) > 10;
+        if (!supported || beyondPatrol || !level->checkRect({nextX, y, 1, 3}))
+            turn();
+        else
+            x = nextX;
     }
 
     void Enemy::death() {
