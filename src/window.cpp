@@ -8,6 +8,7 @@
 #endif
 #include<iostream>
 #include<vector>
+#include <utility>
 #include<cstdlib>
 #include<ctime>
 
@@ -30,17 +31,18 @@ namespace game {
          SDL_Surface *surface = NULL;
          int width = 0, height = 0;
 
-        // destructor on clean up             
-         ~SDL_RenderObject() {
+        // Run on the video thread before main returns. On Windows the global
+        // destructor runs under the DLL loader lock and can deadlock driver teardown.
+        void shutdown() {
             release_images();
             release_joysticks();
-            std::cout << "game: SDL2 Shutdown...\n";
-            SDL_FreeSurface(surface);
-            SDL_DestroyTexture(tex);
-            SDL_DestroyRenderer(ren);
-            SDL_DestroyWindow(window);
-            Window::quit();
-         }
+            if (surface) SDL_FreeSurface(std::exchange(surface, nullptr));
+            if (tex) SDL_DestroyTexture(std::exchange(tex, nullptr));
+            if (ren) SDL_DestroyRenderer(std::exchange(ren, nullptr));
+            if (window) SDL_DestroyWindow(std::exchange(window, nullptr));
+            if (TTF_WasInit()) TTF_Quit();
+            SDL_Quit();
+        }
 
         // release the joysticks if initalized
          void release_joysticks() {
@@ -53,6 +55,7 @@ namespace game {
                 std::cout << "game:  Closing: " << SDL_JoystickName(joysticks[i]) << "\n";
                 SDL_JoystickClose(joysticks[i]);
             }
+            joysticks.clear();
          }
 
         // initalize the joysticks if available
@@ -353,7 +356,9 @@ namespace game {
 
     // create window
     bool Window::createWindow(const std::string &text, int w, int h) {
-        return render_object.init(text, w, h);
+        if (render_object.init(text, w, h)) return true;
+        render_object.shutdown();
+        return false;
     }
     // set GameObject 
     void Window::setObject(GameObject *obj) {
@@ -378,11 +383,13 @@ namespace game {
         while(SDL_PollEvent(&e)) {
             switch(e.type) {
                 case SDL_QUIT:
-                active = false;
-                break;
+                    active = false;
+                    return;
                 case SDL_KEYDOWN:
-                    if(e.key.keysym.sym == SDLK_ESCAPE)
+                    if (e.key.keysym.sym == SDLK_ESCAPE) {
                         active = false;
+                        return;
+                    }
                     if (!e.key.repeat) current_object->keydown(char(e.key.keysym.sym));
                 break;
                 case SDL_KEYUP:
@@ -409,20 +416,18 @@ namespace game {
         #else
         emscripten_set_main_loop(eventProc, 0, 1);
         #endif
-        releaseObject();
-
+        quit();
         return EXIT_SUCCESS;
     }
 
     void Window::releaseObject() {
-        current_object->release(&render_object);
-        current_object = nullptr;
+        if (auto *object = std::exchange(current_object, nullptr))
+            object->release(&render_object);
     }
 
     void Window::quit() {
-	    if(TTF_WasInit())
-		    TTF_Quit();
-	    if(SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK))
-		    SDL_Quit();
+        active = false;
+        releaseObject();
+        render_object.shutdown();
     }
 }

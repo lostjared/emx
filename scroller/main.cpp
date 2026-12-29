@@ -114,9 +114,14 @@ int main(int argc, char **argv) {
         level.keydown('\t');
         game::Window::eventProc();
         level.keydown('\t');
-        game::Window::eventProc();
-        game::Window::releaseObject();
-        return EXIT_SUCCESS;
+        // Exercise the same Escape and teardown path as an interactive playtest.
+        SDL_Event escape{};
+        escape.type = SDL_KEYDOWN;
+        escape.key.keysym.sym = SDLK_ESCAPE;
+        if (SDL_PushEvent(&escape) != 1) {
+            game::Window::quit();
+            return EXIT_FAILURE;
+        }
     }
     return game::Window::loop();
 }
