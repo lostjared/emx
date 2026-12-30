@@ -24,6 +24,14 @@ namespace game {
     class Level {
     public:
         Level();
+        Level(const Level &) = delete;
+        Level &operator=(const Level &) = delete;
+        Level(Level &&) = delete;
+        Level &operator=(Level &&) = delete;
+
+        // Explicitly duplicate the map, leaving the source and its tiles intact.
+        void copyFrom(const Level &source);
+
         static constexpr int maxTiles = 4 * 1024 * 1024;
         static bool validSize(int w, int h);
         bool write(std::ostream &out, bool text);
@@ -54,6 +62,9 @@ namespace game {
         void serialize_text(std::ostream &out);
         bool unserialize_text(std::istream &in);
         std::string level_name = "Untitled Level";
+
+    private:
+        void swap(Level &other) noexcept;
     };
 
     bool PointInRect(const Point &p, const Rect &r);

@@ -61,11 +61,12 @@ if(EMSCRIPTEN)
     set(art "${CMAKE_CURRENT_SOURCE_DIR}/scroller/assets/img")
     set(demo "${CMAKE_CURRENT_SOURCE_DIR}/scroller/assets/levels/starfall.lvl"
         "${art}/level.gfx" "${art}/hero.gfx" "${art}/enemy1.gfx" "${art}/shot.bmp"
-        "${art}/arial.ttf" "${art}/backgrounds/bg1.bmp" "${art}/bg1.gfx")
+        "${art}/DejaVuSans-Bold.ttf" "${art}/backgrounds/bg1.bmp" "${art}/bg1.gfx")
     add_custom_command(OUTPUT web/index.html
-        COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web/bundle.py"
+        COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/web/bundle.py"
                 "${CMAKE_BINARY_DIR}/web/index.html" "$<TARGET_FILE:viewer>" ${demo}
-        DEPENDS viewer web/bundle.py web/index.html web/player.js web/style.css web/scene.js ${demo}
+        DEPENDS viewer web/bundle.py web/catalog.py web/index.html web/player.js web/style.css web/scene.js
+                ${demo} "${art}/FONT-LICENSE.txt"
         VERBATIM)
     add_custom_target(web-player ALL DEPENDS web/index.html)
     return()

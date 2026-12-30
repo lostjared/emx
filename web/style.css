@@ -38,6 +38,7 @@ h1 span {
 #status.error { background: #380e2f; width: fit-content; padding: 4px 10px; border-radius: 5px }
 footer { flex-wrap: wrap; justify-content: center; gap: 12px 26px; color: #d7d8f6 }
 footer span { gap: 6px }
+footer a { color: inherit }
 kbd { border: 1px solid #58547c; background: #20203d; border-bottom-width: 3px; border-radius: 5px; padding: 4px 7px; color: white; font: inherit }
 #stage { position: fixed; inset: 0; display: grid; place-items: center; background: #03040a; touch-action: none; user-select: none }
 #canvas {

@@ -2,8 +2,11 @@
 from base64 import b64encode
 from pathlib import Path
 from struct import pack
+import json
 import sys
 import zlib
+
+from catalog import LEVELS
 
 
 def level_package(resources):
@@ -26,12 +29,18 @@ def build_player(output, runtime, *resources):
     package = level_package(resources)
     base = Path(__file__).parent
     html = (base / "index.html").read_text(encoding="utf-8")
+    license_text = Path(resources[5]).with_name("FONT-LICENSE.txt").read_bytes()
+    license_url = "data:text/plain;charset=utf-8;base64," + b64encode(license_text).decode("ascii")
+    html = html.replace('href="FONT-LICENSE.txt"', f'href="{license_url}"')
     style = (base / "style.css").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>{style}</style>")
+    # Embed fixed paths so a query value can only select a published package.
+    paths = [(stem, f"levels/{stem}.emxp") for stem, *_ in LEVELS]
     scripts = {
         "scene.js": (base / "scene.js").read_text(encoding="utf-8"),
         "viewer.js": Path(runtime).read_text(encoding="utf-8"),
-        "starfall.js": 'const starfall = "' + b64encode(package).decode("ascii") + '";',
+        "starfall.js": (f"const publishedLevels = new Map({json.dumps(paths)});\n"
+                        'const starfall = "' + b64encode(package).decode("ascii") + '";'),
         "player.js": (base / "player.js").read_text(encoding="utf-8"),
     }
     for name, source in scripts.items():

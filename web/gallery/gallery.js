@@ -30,7 +30,7 @@ function show(card) {
   large.src = image.src;
   large.alt = image.alt;
   preview.querySelector("h2").textContent = nameOf(card);
-  document.querySelector("#action").replaceChildren(card.querySelector(".download").cloneNode(true));
+  document.querySelector("#action").replaceChildren(card.querySelector(".actions").cloneNode(true));
   if (!preview.open) preview.showModal();
 }
 

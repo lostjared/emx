@@ -7,6 +7,8 @@
 
 namespace game {
 namespace {
+static_assert(WINDOW_SIZE_WIDTH > 0 && WINDOW_SIZE_HEIGHT > 0);
+
 template<class T>
 T load(const char *symbol) {
     auto proc = SDL_GL_GetProcAddress(symbol);

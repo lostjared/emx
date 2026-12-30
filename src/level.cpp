@@ -7,6 +7,7 @@
 #include<filesystem>
 #include<iomanip>
 #include<stdexcept>
+#include<utility>
 
 namespace game {  
 
@@ -23,6 +24,23 @@ namespace game {
     }
 
     Level::Level() : width(0), height(0) {}
+
+    void Level::copyFrom(const Level &source) {
+        if (this == &source) return;
+        Level next;
+        next.width = source.width;
+        next.height = source.height;
+        next.tiles = source.tiles;
+        next.level_name = source.level_name;
+        swap(next);
+    }
+
+    void Level::swap(Level &other) noexcept {
+        std::swap(width, other.width);
+        std::swap(height, other.height);
+        tiles.swap(other.tiles);
+        level_name.swap(other.level_name);
+    }
 
     bool Level::validSize(int w, int h) {
         return w > 0 && h > 0 && w <= maxTiles / h;
@@ -82,7 +100,9 @@ namespace game {
 
     Tile *Level::at(int32_t x, int32_t y) {
         if (x < 0 || x >= width || y < 0 || y >= height) return nullptr;
-        return &tiles[x * height + y];
+        const auto index = static_cast<uint64_t>(x) * height + y;
+        if (index >= tiles.size()) return nullptr;
+        return &tiles[static_cast<std::size_t>(index)];
     }
 
     // output map to stdout
@@ -149,7 +169,7 @@ namespace game {
             t = Tile(record.color, record.solid, record.img);
             std::copy_n(record.layers, 3, t.layers);
         }
-        *this = std::move(next);
+        swap(next);
         return true;
     }
 
@@ -174,7 +194,7 @@ namespace game {
             t.layers[2] = uint8_t(c);
         }
         if (!(in >> tag) || tag != "};") return false;
-        *this = std::move(next);
+        swap(next);
         return true;
     }
 
@@ -270,11 +290,10 @@ namespace game {
 
     // at Point
     bool atPoint(int x1, int y1, int w, int h, int &x, int &y) {
-       x = x1/w;
-       y = y1/h;
-       if(x >= 0 && y >= 0)
-            return true;
-        return false;
+        if (w <= 0 || h <= 0) return false;
+        x = x1 / w;
+        y = y1 / h;
+        return x >= 0 && y >= 0;
     }
 
     // is Point in Rect?

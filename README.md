@@ -30,7 +30,13 @@ Run `python -B web/gallery.py` from the repository root with Python 3. It builds
 
 To publish the gallery, extract the contents of `dist/EMX-Gallery.zip` into the site's `/emx/` directory, alongside `EMX-Player.html`. Keep the `images/` and `levels/` directories intact. The archive contains its own `index.html` and leaves the player in place. The player links point to [the EMX web player](https://lostsidedead.biz/emx/EMX-Player.html).
 
-The gallery reads the map list and background choices from `web/gallery.py`. Each map needs a matching screenshot at `web/gallery/images/<map stem>.jpg`. A course has a finish flag. The older exploration maps have no finish flag. The gallery calls `brick.lvl` **Brick Run** to distinguish it from `level1.lvl`. Both maps retain their original internal title of **Level 1**.
+Share a level with a link such as `EMX-Player.html?level=clockwork`. When served over HTTP or HTTPS the player loads the matching package from the adjacent `levels/` directory. Use one lowercase name without an extension. The available names are `clockwork`, `starfall`, `training`, `level2`, `brick` and `level1`. The player rejects unknown names, paths, URLs, duplicate level parameters and redirects. When opening the HTML directly from disk, use **Open package** or drag and drop instead.
+
+The player and gallery share the map list in `web/catalog.py`. Rebuild both after changing the list. Each map needs a matching screenshot at `web/gallery/images/<map stem>.jpg`. A course has a finish flag. The older exploration maps have no finish flag. The gallery calls `brick.lvl` **Brick Run** to distinguish it from `level1.lvl`. Both maps retain their original internal title of **Level 1**.
+
+### Font license
+
+The viewers and exported levels use [DejaVu Sans Bold 2.37](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37). Each `.emxp` includes the original font with its embedded Bitstream Vera and Arev license notices. The full upstream license is in `assets/img/FONT-LICENSE.txt` beside the font, in the gallery and levels ZIPs, and under **Font license** in the offline player.
 
 ### Package format
 

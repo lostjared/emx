@@ -10,8 +10,13 @@
           </div>
           <h2>{title}</h2>
           <p>{description}</p>
-          <a class="download" href="levels/{stem}.emxp" download aria-label="Download {title}, {size}">
-            <svg aria-hidden="true"><use href="#download"/></svg>Download .emxp <small>{size}</small>
-          </a>
+          <div class="actions">
+            <a class="player" href="EMX-Player.html?level={stem}" aria-label="Play {title}">
+              <svg aria-hidden="true"><use href="#play"/></svg>Play
+            </a>
+            <a class="download" href="levels/{stem}.emxp" download aria-label="Download {title}, {size}">
+              <svg aria-hidden="true"><use href="#download"/></svg>Download <small>{size}</small>
+            </a>
+          </div>
         </div>
       </article>

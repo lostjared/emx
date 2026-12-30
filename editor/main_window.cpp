@@ -22,6 +22,7 @@
 #include <QScrollBar>
 #include <QStatusBar>
 #include <QToolBar>
+#include <iterator>
 #include <sstream>
 
 MainWindow::MainWindow() {
@@ -159,11 +160,12 @@ MainWindow::MainWindow() {
     game::Level starter;
     if (!starter.loadLevel((root + "/levels/training.lvl").toStdString()))
         starter.create(160, 45, {});
-    replaceMap(std::move(starter), root + "/img/level.gfx", root + "/img/backgrounds/bg1.bmp");
+    replaceMap(starter, root + "/img/level.gfx", root + "/img/backgrounds/bg1.bmp");
 }
 
 void MainWindow::zoom(int index) {
     static const int sizes[] = {8,12,16,24,32,48};
+    if (index < 0 || index >= std::ssize(sizes) || canvas->cell <= 0) return;
     auto x = scroll->horizontalScrollBar(), y = scroll->verticalScrollBar();
     QPoint mid = scroll->viewport()->rect().center();
     QPoint focus = canvas->mapFrom(scroll->viewport(), mid);
@@ -194,7 +196,7 @@ void MainWindow::updateTitle() {
     setWindowModified(!canvas->history.isClean());
 }
 
-bool MainWindow::replaceMap(game::Level &&map, const QString &graphics, const QString &background,
+bool MainWindow::replaceMap(const game::Level &map, const QString &graphics, const QString &background,
                             const QString &filename) {
     if (!askSave()) return false;
     if (!canvas->loadGraphics(graphics, background)) {
@@ -205,7 +207,7 @@ bool MainWindow::replaceMap(game::Level &&map, const QString &graphics, const QS
     fileName = filename;
     graphicsFile = graphics;
     runDialog->exec_bg->setText(background);
-    canvas->setMap(std::move(map));
+    canvas->setMap(map);
     preferences->setMaxSize(canvas->level.width, canvas->level.height);
     canvas->brush = canvas->brush.boundedTo({canvas->level.width, canvas->level.height});
     scroll->horizontalScrollBar()->setValue(0);
@@ -221,7 +223,7 @@ bool MainWindow::loadLevelFile(const QString &path, const QString &graphics, con
         QMessageBox::warning(this, tr("Cannot open map"), tr("Check the level file and its format."));
         return false;
     }
-    return replaceMap(std::move(map), graphics, background, path);
+    return replaceMap(map, graphics, background, path);
 }
 
 bool MainWindow::writeMap(const QString &path, bool text) {
@@ -254,7 +256,7 @@ bool MainWindow::writePackage(const QString &path, QString &error) {
     const QString background = runDialog->exec_bg->text();
     const bool stars = QFileInfo(background) == QFileInfo(images.filePath("backgrounds/bg1.bmp"));
     QStringList resources{graphicsFile, images.filePath("hero.gfx"), images.filePath("enemy1.gfx"),
-        images.filePath("shot.bmp"), images.filePath("arial.ttf"), background};
+        images.filePath("shot.bmp"), images.filePath("DejaVuSans-Bold.ttf"), background};
     if (stars) resources.append(images.filePath("bg1.gfx"));
     for (const auto &resource : resources) {
         QFile file(resource);

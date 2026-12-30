@@ -1,4 +1,5 @@
 #include"star_field.hpp"
+#include<cstdlib>
 
 namespace game {
     // starfield constructor
@@ -6,35 +7,32 @@ namespace game {
        
     }
 
-    // initalize star field with number of total stars
     void StarField::init(int num_stars) {
+        stars.clear();
+        if (images.empty()) return;
 
-        if(!stars.empty())
-            stars.erase(stars.begin(), stars.end());
-
-         for(int i = 0; i < num_stars; ++i) {
-            stars.push_back({rand()%1280-20, rand()%720-20, rand()%static_cast<int>(images.size()), rand()%3});
+        for (int i = 0; i < num_stars; ++i) {
+            stars.push_back({rand()%1280-20, rand()%720-20, static_cast<int>(rand() % images.size()), rand()%3});
         }
     }
 
     // set the star field images    
     void StarField::setImages(const std::vector<Image> &i) {
-        if(!images.empty()) 
-            images.erase(images.begin(), images.end());
-        std::copy(i.begin(), i.end(), std::back_inserter(images));
+        images = i;
     }
 
     // draw the star field
     void StarField::draw(RenderObject *ro) {
-        if(images.size() == 0) return;
-        for(auto i = stars.begin(); i != stars.end(); ++i) {
-            ro->drawAt(images[i->type], i->x, i->y);            
+        if (!ro || images.empty()) return;
+        for (const auto &star : stars) {
+            if (star.type < 0 || static_cast<std::size_t>(star.type) >= images.size()) continue;
+            ro->drawAt(images[star.type], star.x, star.y);
         }
     }
     
     // process the positions of the stars
     void StarField::proc() {
-        if(images.size() == 0) return;
+        if (images.empty()) return;
         static int index = 0;
         ++index;
 
@@ -52,7 +50,7 @@ namespace game {
                 i->y = 0;
                 i->x = rand()%1280;
                 i->dir = rand()%3;
-                i->type = rand()%2;
+                i->type = static_cast<int>(rand() % images.size());
             }
         }
     }

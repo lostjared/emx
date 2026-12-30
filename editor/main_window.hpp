@@ -24,7 +24,7 @@ public:
     void setNewGfx(const QString &path);
     void setPenSize(int width, int height);
     bool loadLevelFile(const QString &file, const QString &graphics, const QString &background);
-    bool replaceMap(game::Level &&map, const QString &graphics, const QString &background,
+    bool replaceMap(const game::Level &map, const QString &graphics, const QString &background,
                     const QString &filename = {});
     bool writeMap(const QString &filename, bool text);
     bool writePackage(const QString &filename, QString &error);

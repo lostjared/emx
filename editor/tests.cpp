@@ -7,6 +7,44 @@
 #include <QDockWidget>
 #include <QScrollBar>
 #include <QMessageBox>
+#include <memory>
+#include <type_traits>
+#include <utility>
+
+static_assert(!std::is_copy_constructible_v<game::GameLevel>);
+static_assert(!std::is_copy_assignable_v<game::GameLevel>);
+static_assert(!std::is_move_constructible_v<game::GameLevel>);
+static_assert(!std::is_move_assignable_v<game::GameLevel>);
+static_assert(!std::is_copy_constructible_v<game::Level>);
+static_assert(!std::is_copy_assignable_v<game::Level>);
+static_assert(!std::is_move_constructible_v<game::Level>);
+static_assert(!std::is_move_assignable_v<game::Level>);
+
+namespace game {
+// Record draw calls without starting a graphics backend.
+struct RecordingRenderer final : RenderObject {
+    std::vector<Image> drawn;
+    void drawAt(Image image, int, int) override { drawn.push_back(image); }
+    void drawAt(Image, const Point &) override {}
+    void drawAtRect(Image, const Rect &) override {}
+    void drawTextureAtRect(Texture, const Rect &) override {}
+    void drawAtRect(Image, const Rect &, const Rect &) override {}
+    void drawAtRect(Image, int, int, int, int) override {}
+    void drawAtRect(Image, int, int, int, int, int, int, int, int) override {}
+    void printText(Font, const Point &, const std::string &, const Color &) override {}
+    void printText(Font, int, int, const std::string &, const Color &) override {}
+    Image loadImage(const std::string &) override { return 0; }
+    Image loadImage(const std::string &, const Color &) override { return 0; }
+    Image loadImage(char *, int32_t, const Color &) override { return 0; }
+    Size imageSize(Image) override { return {}; }
+    Texture loadTexture(const std::string &) override { return 0; }
+    void setImageColorKey(Image, const Color &) override {}
+    Image loadFont(const std::string &, int) override { return 0; }
+    unsigned int getTicks() override { return 0; }
+    bool keyDown(const Key &) override { return false; }
+    void releaseResources() override {}
+};
+}
 
 // Exercise the shared simulation with a deterministic clock and no renderer.
 class ShootingLevel : public game::GameLevel {
@@ -110,7 +148,7 @@ private slots:
             QVERIFY(canvas->level.write(expected, false));
             QCOMPARE(data, QByteArray::fromStdString(expected.str()));
             for (const auto &path : {gfx, assets + "img/hero.gfx", assets + "img/enemy1.gfx",
-                    assets + "img/shot.bmp", assets + "img/arial.ttf", background, assets + "img/bg1.gfx"}) {
+                    assets + "img/shot.bmp", assets + "img/DejaVuSans-Bold.ttf", background, assets + "img/bg1.gfx"}) {
                 input >> data;
                 QFile resource(path);
                 QVERIFY(resource.open(QIODevice::ReadOnly));
@@ -159,6 +197,100 @@ private slots:
         }
         QVERIFY(!game::Level::validSize(-1, 1));
         QVERIFY(!game::Level::validSize(INT_MAX, INT_MAX));
+    }
+
+    void pointDimensions() {
+        for (QSize size : {QSize(0, 16), QSize(16, 0), QSize(0, 0), QSize(-1, 16), QSize(16, -1)}) {
+            int x = 7, y = 9;
+            QVERIFY(!game::atPoint(35, 17, size.width(), size.height(), x, y));
+            QCOMPARE(x, 7);
+            QCOMPARE(y, 9);
+            QVERIFY(!game::Level::validSize(size.width(), size.height()));
+        }
+        int x = 0, y = 0;
+        QVERIFY(game::atPoint(35, 17, 16, 8, x, y));
+        QCOMPARE(x, 2);
+        QCOMPARE(y, 2);
+        QVERIFY(game::atPoint(0, 0, 1, 1, x, y));
+        QCOMPARE(x, 0);
+        QCOMPARE(y, 0);
+    }
+
+    void explicitLevelCopy() {
+        game::Level source, copy;
+        source.create(3, 2, {});
+        source.setLevelName("Original");
+        source.at(2, 1)->layers[2] = 4;
+        copy.create(1, 1, {});
+        copy.copyFrom(source);
+        QCOMPARE(copy.width, source.width);
+        QCOMPARE(copy.height, source.height);
+        QCOMPARE(copy.getLevelName(), source.getLevelName());
+        QVERIFY(copy.at(2, 1));
+        QCOMPARE(copy.at(2, 1)->layers[2], 4);
+        copy.at(2, 1)->layers[2] = 1;
+        QCOMPARE(source.at(2, 1)->layers[2], 4);
+        copy.copyFrom(copy);
+        QCOMPARE(copy.at(2, 1)->layers[2], 1);
+    }
+
+    void tileLookupChecksStorage() {
+        game::Level map;
+        map.width = map.height = 1;
+        QVERIFY(map.at(0, 0) == nullptr);
+        map.create(1, 1, {});
+        map.width = map.height = INT_MAX;
+        QVERIFY(map.at(INT_MAX - 1, INT_MAX - 1) == nullptr);
+    }
+
+    void starFieldImages() {
+        struct TestField : game::StarField {
+            using StarField::stars;
+        } field;
+        game::RecordingRenderer renderer;
+        field.setImages({10, 20});
+        field.stars = {{0, 0, -1, 0}, {0, 0, 1, 0}, {0, 0, 2, 0}, {0, 0, 0, 0}};
+        field.draw(&renderer);
+        QCOMPARE(renderer.drawn, (std::vector<game::Image>{20, 10}));
+
+        renderer.drawn.clear();
+        field.setImages({30});
+        field.draw(&renderer);
+        QCOMPARE(renderer.drawn, std::vector<game::Image>{30});
+
+        renderer.drawn.clear();
+        field.init(25);
+        for (auto &star : field.stars) star.y = 720;
+        for (int i = 0; i < 3; ++i) field.proc();
+        field.draw(&renderer);
+        QCOMPARE(renderer.drawn, std::vector<game::Image>(25, 30));
+
+        renderer.drawn.clear();
+        field.setImages({});
+        for (auto &star : field.stars) star.y = 720;
+        for (int i = 0; i < 3; ++i) field.proc();
+        field.draw(&renderer);
+        field.init(25);
+        QVERIFY(field.stars.empty());
+        QVERIFY(renderer.drawn.empty());
+    }
+
+    void zeroTileSize() {
+        struct TestLevel : game::GameLevel {
+            using GameLevel::tsize;
+        } map;
+        game::RecordingRenderer renderer;
+        map.init(&renderer);
+        map.assets_path = (QApplication::applicationDirPath() + "/assets").toStdString();
+        map.loadLevel(map.assets_path + "/levels/training.lvl", map.assets_path + "/img/level.gfx",
+                      map.assets_path + "/img/backgrounds/bg2.bmp");
+        map.tsize = 0;
+        map.draw(&renderer);
+        QVERIFY(renderer.drawn.empty());
+        map.tsize = 16;
+        map.draw(&renderer);
+        QVERIFY(!renderer.drawn.empty());
+        map.release(&renderer);
     }
 
     void rapidFire() {
@@ -228,17 +360,42 @@ private slots:
         QVERIFY(bullets.empty());
     }
 
+    void levelObjectLifetime() {
+        struct TrackedItem : game::Item {
+            explicit TrackedItem(int &count) : destroyed(count) {}
+            ~TrackedItem() override { ++destroyed; }
+            int &destroyed;
+        };
+        int destroyed = 0;
+        {
+            ShootingLevel game;
+            game.objects.push_back(std::make_unique<TrackedItem>(destroyed));
+            game.release(nullptr);
+            QVERIFY(game.objects.empty());
+            QCOMPARE(destroyed, 1);
+            game.release(nullptr);
+            QCOMPARE(destroyed, 1);
+        }
+        QCOMPARE(destroyed, 1);
+        {
+            ShootingLevel game;
+            game.objects.push_back(std::make_unique<TrackedItem>(destroyed));
+        }
+        QCOMPARE(destroyed, 2);
+    }
+
     void simultaneousBullets() {
         ShootingLevel game;
-        game::Enemy enemy(13,18,game::Walker);
-        game.objects.push_back(&enemy);
+        auto enemy = std::make_unique<game::Enemy>(13,18,game::Walker);
+        const auto &target = *enemy;
+        game.objects.push_back(std::move(enemy));
         game.level.at(9,20)->solid = 1;
         game.emiter.addParticle(8,20,0,1);  // wall
         game.emiter.addParticle(0,20,0,0);  // left edge
         game.emiter.addParticle(12,20,0,1); // enemy
         game.emiter.addParticle(20,20,0,1); // clear path
         game.procParticles();
-        QVERIFY(!enemy.dangerous());
+        QVERIFY(!target.dangerous());
         QCOMPARE(game.emiter.particles.size(), size_t(1));
         QCOMPARE(game.emiter.particles.front().x, 21);
     }
@@ -387,6 +544,30 @@ private slots:
         QCOMPARE(hopper.y,16);
     }
 
+    void zeroCanvasDimensions() {
+        MainWindow window;
+        auto *canvas = window.findChild<MapCanvas*>();
+        auto *tools = static_cast<ToolWindow*>(window.findChild<QDockWidget*>()->widget());
+        auto *overview = window.findChild<QWidget*>("overview");
+        QVERIFY(canvas && tools && overview);
+        const auto originalSize = canvas->size();
+        canvas->setScale(0);
+        QCOMPARE(canvas->cell, 16);
+        QCOMPARE(canvas->size(), originalSize);
+
+        canvas->cell = 0;
+        tools->zoom->setCurrentIndex(4);
+        QTest::mouseClick(canvas, Qt::LeftButton, {}, QPoint(16, 16));
+        QCOMPARE(canvas->history.count(), 0);
+        canvas->setScale(16);
+        QTest::mousePress(canvas, Qt::LeftButton, {}, QPoint(16, 16));
+        canvas->level.width = 0;
+        QTest::mouseRelease(canvas, Qt::LeftButton, {}, QPoint(16, 16));
+        QCOMPARE(canvas->history.count(), 0);
+        canvas->setFixedSize(0, 0);
+        QVERIFY(!overview->grab().isNull());
+    }
+
     void workflow() {
         MainWindow window;
         window.show();
@@ -406,7 +587,7 @@ private slots:
         const QString assets = QApplication::applicationDirPath()+"/assets/img/";
         game::Level map;
         map.create(80,45,{});
-        QVERIFY(window.replaceMap(std::move(map), assets+"level.gfx", assets+"backgrounds/bg1.bmp"));
+        QVERIFY(window.replaceMap(map, assets+"level.gfx", assets+"backgrounds/bg1.bmp"));
         auto pixel = [](int x,int y) { return QPoint(x*16+5,y*16+5); };
         auto drag = [&](int x,int y,int a,int b) {
             QTest::mousePress(canvas, Qt::LeftButton, {}, pixel(x,y));
@@ -424,6 +605,8 @@ private slots:
         QTest::keyClick(canvas, Qt::Key_B);
         drag(1,1,11,1);
         QCOMPARE(canvas->level.at(6,1)->img,1u);
+        QVERIFY(map.at(6,1));
+        QCOMPARE(map.at(6,1)->img,0u);
         QCOMPARE(canvas->history.count(),1);
         canvas->history.undo();
         QVERIFY(canvas->history.isClean());

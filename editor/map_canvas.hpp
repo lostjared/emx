@@ -11,7 +11,7 @@ class MapCanvas : public QWidget {
 public:
     explicit MapCanvas(ToolWindow *tools);
     bool loadGraphics(const QString &path, const QString &background);
-    void setMap(game::Level &&map);
+    void setMap(const game::Level &map);
     void setScale(int pixels);
     void attachOverview(QScrollArea *scroll);
     void cancel();
@@ -37,6 +37,7 @@ private:
     ToolWindow::Mode mode = ToolWindow::Pencil;
     bool dragging = false;
     QSet<int> pending;
+    bool hasGrid() const { return cell > 0 && level.width > 0 && level.height > 0; }
     int index(QPoint p) const { return p.y() * level.width + p.x(); }
     QPoint tileAt(QPoint pixel) const;
     void preview(QPoint end);

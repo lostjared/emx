@@ -5,12 +5,15 @@
 #include<iostream>
 #include<string>
 #include<fstream>
+#include<stdexcept>
+#include<utility>
 
 namespace game {
 
     // initalize the game render object
     void GameLevel::init(RenderObject *ro) {
         render_object = ro;
+        loaded = false;
         delta = 0;
         hero.init(ro);
         newGame();
@@ -42,12 +45,10 @@ namespace game {
         emiter.particles.clear();
         if (--lives <= 0) {
             newGame();
-            for (auto *object : objects) object->active = true;
+            for (const auto &object : objects) object->active = true;
         }
         // reset items / objects
-        for(std::vector<CObject *>::size_type i = 0; i < objects.size(); ++i) {
-            objects[i]->reset();
-        }
+        for (const auto &object : objects) object->reset();
     }
 
     // A playtest has one map. Freeze it at the exit until the user restarts.
@@ -56,7 +57,8 @@ namespace game {
     }
 
     // load level resources from gfx file
-    void GameLevel::loadResources(const std::string &gfx_file) {  
+    void GameLevel::loadResources(const std::string &gfx_file) {
+            if (!render_object) throw std::logic_error("Initialize the renderer before loading resources");
             GfxData data;
             if(data.open(gfx_file)) {
                 std::cout << "game: Opened resource file: " << gfx_file << "\n";
@@ -95,25 +97,25 @@ namespace game {
             }
     }
 
-    // release the level objects/resources
+    void GameLevel::clearResources() {
+        loaded = false;
+        for (const auto &object : objects) object->release();
+        objects.clear();
+        if (render_object) render_object->releaseResources();
+    }
+
     void GameLevel::release(RenderObject *ro) {
-        std::cout << "Level objects release\n";
-         if(!objects.empty()) {
-            for(auto &i : objects) {
-                std::cout << "released object type: " << i->type << "\n";
-                i->release();
-                delete i;
-            }
-            objects.erase(objects.begin(), objects.end());
-        }
-        ro->releaseResources();
+        if (ro != render_object) return;
+        clearResources();
+        render_object = nullptr;
     }
 
     // load the level
     void GameLevel::loadLevel(const std::string &filename, const std::string &gfx_, const std::string &background) {
 
-        render_object->releaseResources();
-        arial = render_object->loadFont(assets_path + "/img/arial.ttf", 24);
+        if (!render_object) throw std::logic_error("Initialize the renderer before loading a level");
+        clearResources();
+        hudFont = render_object->loadFont(assets_path + "/img/DejaVuSans-Bold.ttf", 24);
 
        if(!images.empty())
             images.erase(images.begin(), images.end());
@@ -174,15 +176,6 @@ namespace game {
         int max_y = level.height * 16 - WINDOW_SIZE_HEIGHT;
         tsize = 16;
         cam.init(1280, 720, max_x, max_y);
-        // free level objects
-        if(!objects.empty()) {
-            for(auto &i : objects) {
-                i->release();
-                std::cout << "released game object: " << i->type << "\n";
-                delete i;
-            }
-            objects.erase(objects.begin(), objects.end());
-        }
         // load level objects
         for(int i = 0; i < level.width; ++i) {
             for(int z = 0; z < level.height; ++z) {
@@ -190,25 +183,26 @@ namespace game {
                 if(tile != nullptr) {
                     int id = tile->layers[0];
                     if (id && size_t(id) <= object_images.size()) {
-                        auto *item = new Item(i, z, 0, id - 1, 10 + id * 5);
+                        auto item = std::make_unique<Item>(i, z, 0, id - 1, 10 + id * 5);
                         item->setImages(object_images);
-                        objects.push_back(item);
+                        objects.push_back(std::move(item));
                     }
                     if (tile->layers[2] >= Walker && tile->layers[2] <= Hopper) {
-                        auto *enemy = new Enemy(i, z, tile->layers[2]);
+                        auto enemy = std::make_unique<Enemy>(i, z, tile->layers[2]);
                         enemy->setImages(g_img_l, g_img_r);
-                        objects.push_back(enemy);
+                        objects.push_back(std::move(enemy));
                     }
                 }
             }
         }
+        loaded = true;
     }
 
     bool GameLevel::bulletHit(int x, int y) {
         // A bullet fits in one tile. Out-of-bounds positions also stop it.
         if (!level.checkRect({x, y, 0, 0})) return true;
-        for (auto *obj : objects) {
-            if (obj->otype != 1 || !static_cast<Enemy*>(obj)->dangerous()) continue;
+        for (const auto &obj : objects) {
+            if (obj->otype != 1 || !static_cast<Enemy*>(obj.get())->dangerous()) continue;
             if (PointInRect({x, y}, {obj->x, obj->y, 1, 3})) {
                 obj->death();
                 return true;
@@ -283,6 +277,7 @@ namespace game {
 
     // draw the level
     void GameLevel::draw(RenderObject *ro) {
+        if (!loaded || ro != render_object || tsize <= 0) return;
         if (inspecting && ro->getTicks() - lastPan >= 16) {
             lastPan = ro->getTicks();
             int dx = int(ro->keyDown(Key::KEY_RIGHT)) - int(ro->keyDown(Key::KEY_LEFT));
@@ -328,20 +323,20 @@ namespace game {
 
         // Draw at current positions. Tile layer bytes cannot hold object indices
         // on maps with over 255 objects.
-        for (auto *obj : objects) {
+        for (const auto &obj : objects) {
             if (!obj->active) continue;
             int px = obj->x * tsize - cx, py = obj->y * tsize - cy;
             if (px < cam.getWidth() && py < cam.getHeight()) obj->draw(ro, px, py);
             if (complete || inspecting) continue;
             bool overlapX = hX() + 1 >= obj->x && hX() <= obj->x + 1;
             if (obj->otype == 1) {
-                if (static_cast<Enemy*>(obj)->dangerous() && overlapX &&
+                if (static_cast<Enemy*>(obj.get())->dangerous() && overlapX &&
                     hY() + 3 >= obj->y && hY() <= obj->y + 3) {
                     resetLevel();
                     break;
                 }
             } else {
-                auto *item = static_cast<Item*>(obj);
+                auto *item = static_cast<Item*>(obj.get());
                 if (item->item_type < 6 && overlapX && hY() + 3 >= obj->y && hY() <= obj->y + 1) {
                     score += item->grab();
                     ++items;
@@ -353,14 +348,14 @@ namespace game {
 
         if (inspecting) {
             ro->fillRect({12, 12, 540, 40}, {11, 26, 40});
-            ro->printText(arial, 24, 18, "Map view    Arrows to pan    Tab to play", {100, 243, 205});
+            ro->printText(hudFont, 24, 18, "Map view    Arrows to pan    Tab to play", {100, 243, 205});
             return;
         }
         if (complete) {
             hero.draw(ro, 0, 0);
             ro->fillRect({350, 315, 580, 90}, {11, 26, 40});
-            ro->printText(arial, 380, 331, "Level complete!   Score " + std::to_string(score), {64, 245, 185});
-            ro->printText(arial, 380, 365, "R to replay     Esc to close", {255, 255, 255});
+            ro->printText(hudFont, 380, 331, "Level complete!   Score " + std::to_string(score), {64, 245, 185});
+            ro->printText(hudFont, 380, 365, "R to replay     Esc to close", {255, 255, 255});
             return;
         }
         unsigned int tick = ro->getTicks();
@@ -381,7 +376,7 @@ namespace game {
         }
 
         if (amt_object > 40) {
-            for (auto *object : objects) object->logic(&level);
+            for (const auto &object : objects) object->logic(&level);
             amt_object = 0;
         }
 
@@ -404,11 +399,11 @@ namespace game {
         }
         std::ostringstream frame_count;
         frame_count << frame_counter << " FPS Camera: X: " << cam.getX() << " - Y: " << cam.getY() << " HX: "<< hero.x << "/" << hX() << " HY: " << hero.y << "/" << hY();
-        ro->printText(arial, 15, 15, frame_count.str(), Color(255,255,255));
+        ro->printText(hudFont, 15, 15, frame_count.str(), Color(255,255,255));
 #endif
         std::ostringstream score_stream;
         score_stream << level.getLevelName() << " - Lives: " << lives << " Score: " << score << " Items: " << items; 
-        ro->printText(arial, 25, 50, score_stream.str(), Color(255, 255, 255));
+        ro->printText(hudFont, 25, 50, score_stream.str(), Color(255, 255, 255));
     }
 
     bool GameLevel::checkPoint(const Point &p) {
@@ -425,7 +420,7 @@ namespace game {
             inspecting = false;
             resetLevel();
             newGame();
-            for (auto *obj : objects) obj->active = true;
+            for (const auto &obj : objects) obj->active = true;
         }
     }
      

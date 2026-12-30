@@ -195,6 +195,7 @@ public:
     void drawTextureAtRect(Texture texture, const Rect &dst) override { drawAtRect(texture, dst); }
     void drawAtRect(Image image, const Rect &src, const Rect &dst) override {
         const auto &s = *images.at(image);
+        if (s.w <= 0 || s.h <= 0) return;
         batch->quad(s.id, dst, white, float(src.x)/s.w, float(src.y)/s.h,
                     float(src.x+src.w)/s.w, float(src.y+src.h)/s.h);
     }

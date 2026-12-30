@@ -51,7 +51,7 @@ async function unpack(file) {
   if (offset !== size) throw Error("Unexpected data at the end of the package.");
   const files = {
     "levels/map.lvl": map, "img/level.gfx": terrain, "img/hero.gfx": hero,
-    "img/enemy1.gfx": enemy, "img/shot.bmp": shot, "img/arial.ttf": font
+    "img/enemy1.gfx": enemy, "img/shot.bmp": shot, "img/DejaVuSans-Bold.ttf": font
   };
   if (stars.length) {
     files["img/bg1.gfx"] = stars;
@@ -74,15 +74,34 @@ function showMenu(error) {
   play.focus({preventScroll: true});
 }
 
+async function downloadLevel(name) {
+  const path = publishedLevels.get(name);
+  if (!path) throw Error("Unknown level. Choose a level from the library or open your own package.");
+  if (location.protocol === "file:") {
+    throw Error("To play offline, choose Open package and select " + path + ".");
+  }
+  statusLine.textContent = "Downloading level...";
+  try {
+    const response = await fetch(path, {
+      mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) throw Error();
+    return await response.blob();
+  } catch {
+    throw Error("Could not download the level. Reload to retry or open a local package.");
+  }
+}
+
 async function start(file) {
   if (play.disabled || menu.hidden) return;
   play.disabled = openFile.disabled = true;
   statusLine.classList.remove("error");
-  statusLine.textContent = "Unpacking level...";
   try {
+    if (typeof file === "string") file = await downloadLevel(file);
     if (!file) {
       file = new Blob([Uint8Array.from(atob(starfall), c => c.charCodeAt(0))]);
     }
+    statusLine.textContent = "Unpacking level...";
     const files = await unpack(file);
     const canvas = document.createElement("canvas");
     canvas.id = "canvas";
@@ -130,6 +149,11 @@ window.addEventListener("drop", e => {
   menu.classList.remove("drop");
   if (e.dataTransfer.files[0]) start(e.dataTransfer.files[0]);
 });
+
+// Only handle the URL on initial load. Escape always returns to the normal menu.
+const requested = new URLSearchParams(location.search).getAll("level");
+if (requested.length === 1) start(requested[0]);
+else if (requested.length > 1) showMenu("Choose one level at a time.");
 
 // Feed touch buttons into the same SDL keyboard handlers as physical keys.
 function sendKey(code, pressed) {

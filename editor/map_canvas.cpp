@@ -140,16 +140,17 @@ bool MapCanvas::loadGraphics(const QString &path, const QString &background) {
     return true;
 }
 
-void MapCanvas::setMap(game::Level &&map) {
+void MapCanvas::setMap(const game::Level &map) {
     cancel();
     history.clear();
-    level = std::move(map);
+    level.copyFrom(map);
     tools->tool->setCurrentIndex(Mode::Pencil);
     setScale(cell);
     emit mapChanged();
 }
 
 void MapCanvas::setScale(int pixels) {
+    if (pixels <= 0) return;
     cell = pixels;
     setFixedSize(level.width * cell, level.height * cell);
     tools->overview->update();
@@ -163,7 +164,7 @@ QPoint MapCanvas::tileAt(QPoint p) const {
 void MapCanvas::paintEvent(QPaintEvent *event) {
     QPainter paint(this);
     paint.fillRect(event->rect(), QColor("#141922"));
-    if (!level.width || terrain.isEmpty()) return;
+    if (!hasGrid() || terrain.isEmpty()) return;
     QRect visible(tileAt(event->rect().topLeft()), tileAt(event->rect().bottomRight()));
     auto pixels = [this](QPoint p) { return p * cell; };
     auto draw = [&](QPoint p, const QImage &img) {
@@ -319,7 +320,7 @@ void MapCanvas::sprite(QPoint point, bool erase, bool enemy) {
 }
 
 void MapCanvas::mousePressEvent(QMouseEvent *event) {
-    if (!level.width || palette.isEmpty() || dragging) return;
+    if (!hasGrid() || palette.isEmpty() || dragging) return;
     cursorTile = origin = last = tileAt(event->pos());
     mode = tools->mode();
     if (event->button() == Qt::RightButton) {
@@ -344,7 +345,7 @@ void MapCanvas::mousePressEvent(QMouseEvent *event) {
 }
 
 void MapCanvas::mouseMoveEvent(QMouseEvent *event) {
-    if (!level.width) return;
+    if (!hasGrid()) return;
     cursorTile = tileAt(event->pos());
     if (dragging && cursorTile != last) preview(cursorTile);
     QString text = tr("Tile %1, %2").arg(cursorTile.x()).arg(cursorTile.y());
@@ -356,6 +357,10 @@ void MapCanvas::mouseMoveEvent(QMouseEvent *event) {
 
 void MapCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (dragging && event->button() == Qt::LeftButton) {
+        if (!hasGrid()) {
+            cancel();
+            return;
+        }
         preview(tileAt(event->pos()));
         commit();
     }
@@ -409,6 +414,7 @@ class Overview : public QWidget {
         if (map.isNull()) return;
         QRect target = bounds();
         painter.drawImage(target, map);
+        if (canvas->size().isEmpty()) return;
         QPoint pos = canvas->mapFrom(scroll->viewport(), QPoint());
         QRect visible = QRect(pos,scroll->viewport()->size()).intersected(canvas->rect());
         double sx = double(target.width())/canvas->width(), sy = double(target.height())/canvas->height();

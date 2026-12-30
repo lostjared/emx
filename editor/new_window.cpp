@@ -37,6 +37,6 @@ NewWindow::NewWindow(MainWindow *window) : QDialog(window) {
         game::Level map;
         map.create(w,h,{});
         map.setLevelName(name->text().toStdString());
-        if (window->replaceMap(std::move(map), gfx_box->currentText(), bg->currentText())) accept();
+        if (window->replaceMap(map, gfx_box->currentText(), bg->currentText())) accept();
     });
 }
